@@ -58,30 +58,32 @@ TARGET_COMPANIES: list[dict[str, Any]] = [
 
 PLANT_KEYWORDS = [
     "플랜트", "EPC", "정유", "석유화학", "NCC", "스팀크래커", "크래커", "샤힌", "SHAHEEN",
-    "가스", "LNG", "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력",
+    "가스", "LNG", "LNG터미널", "액화터미널", "저장터미널",
+    "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력",
     "화공", "비료", "암모니아", "메탄올", "수소", "연료전지", "SOFC", "CCUS", "에너지",
     "수처리", "담수화", "소각", "자원회수", "폐수", "초순수", "하수", "정수", "환경",
     "반도체", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "클린룸",
-    "터미널", "저장탱크", "변전", "송전", "터빈", "보일러", "산업설비", "생산시설",
+    "바이오", "BIO", "제약", "의약품", "바이오로직스", "GMP",
+    "저장탱크", "변전", "송전", "터빈", "보일러", "산업설비", "생산시설",
     "파드힐리", "FADHILI", "자푸라", "JAFURAH", "아미랄", "AMIRAL", "바라카", "BARAKAH",
     "REFINERY", "PETROCHEMICAL", "CHEMICAL", "GAS", "POWER", "SOLAR", "NUCLEAR",
     "WATER", "DESALINATION", "AMMONIA", "METHANOL", "HYDROGEN", "FERTILIZER",
     "POLYMER", "CRACKER", "ETHYLENE", "UTILITY", "FAB", "SEMICONDUCTOR", "BATTERY",
-    "STEEL", "TERMINAL", "CCPP", "COMBINED", "TRAIN", "PLANT", "PDH", "HDPE", "LINE",
+    "STEEL", "CCPP", "COMBINED", "TRAIN", "PLANT", "PDH", "HDPE", "LINE",
 ]
 
 SECTOR_RULES: list[tuple[str, list[str]]] = [
-    ("가스/LNG", ["LNG", "가스", "파드힐리", "자푸라", "액화", "터미널", "황회수"]),
+    ("가스/LNG", ["LNG", "가스", "파드힐리", "자푸라", "액화", "저장탱크", "황회수"]),
     ("화공/정유", ["석유화학", "화공", "정유", "스팀크래커", "NCC", "샤힌", "비료", "암모니아", "메탄올", "에틸렌", "폴리머", "아미랄", "SAF"]),
     ("발전/에너지", ["발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력", "연료전지", "SOFC", "신한울"]),
-    ("환경/수처리", ["수처리", "담수화", "폐수", "초순수", "소각", "자원회수", "환경"]),
-    ("산업/반도체·배터리", ["반도체", "Fab", "클린룸", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터"]),
+    ("환경/수처리", ["수처리", "담수화", "폐수", "초순수", "하수", "소각", "자원회수", "환경"]),
+    ("산업/반도체·배터리", ["반도체", "Fab", "클린룸", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "바이오", "BIO", "제약", "바이오로직스", "GMP"]),
 ]
 
 KNOWN_COUNTRIES = [
     "사우디아라비아", "사우디", "UAE", "아랍에미리트", "카타르", "오만", "쿠웨이트", "이라크",
     "미국", "북미", "캐나다", "멕시코", "파나마", "폴란드", "체코", "불가리아",
-    "인도네시아", "말레이시아", "베트남", "싱가포르", "인도", "투르크메니스탄", "나이지리아",
+    "인도네시아", "말레이시아", "베트남", "싱가포르", "인도", "투르크메니스탄", "나이지리아", "파키스탄",
 ]
 
 
@@ -134,14 +136,13 @@ def is_plant_related(text: str) -> bool:
     return any(k.upper() in upper for k in PLANT_KEYWORDS)
 
 
-def parse_krw_amount(raw: str, unit_multiplier: int = 1) -> int:
-    """문자열 금액('1조 4,000억원', '1,850,000' 등)을 원(KRW) 단위 정수로 변환"""
+def parse_krw_amount_explicit(raw: str) -> int:
+    """기사 제목 등 자유 텍스트에서 '조/억' 단위가 명시된 금액만 안전하게 추출 ('22일' 오파싱 방지)"""
     if not raw:
         return 0
     s = raw.replace(",", "").replace(" ", "")
-    # '1조4000억' 형태
     m_jo = re.search(r"(\d+(?:\.\d+)?)조", s)
-    m_eok = re.search(r"(\d+(?:\.\d+)?)억", s)
+    m_eok = re.search(r"(\d+(?:\.\d+)?)억(?!달러)", s)
     if m_jo or m_eok:
         total = 0.0
         if m_jo:
@@ -149,7 +150,17 @@ def parse_krw_amount(raw: str, unit_multiplier: int = 1) -> int:
         if m_eok:
             total += float(m_eok.group(1)) * 1e8
         return int(total)
-    # 순수 숫자
+    return 0
+
+
+def parse_krw_amount(raw: str, unit_multiplier: int = 1) -> int:
+    """문자열 금액('1조 4,000억원', '1,850,000' 등)을 원(KRW) 단위 정수로 변환"""
+    if not raw:
+        return 0
+    explicit = parse_krw_amount_explicit(raw)
+    if explicit > 0:
+        return explicit
+    s = raw.replace(",", "").replace(" ", "")
     m_num = re.search(r"-?\d+(?:\.\d+)?", s)
     if not m_num:
         return 0
@@ -384,7 +395,17 @@ NON_PLANT_EXCLUDE = [
     "아파트", "재건축", "재개발", "주상복합", "오피스텔", "공동주택", "주택",
     "고속도로", "철도", "지하철", "교량", "터널", "도로", "택지", "도시개발",
     "지식산업센터", "물류센터", "리모델링", "근린생활", "상가",
+    "복합개발", "공원", "특례사업", "버스터미널", "서남부터미널", "평촌 터미널",
+    "호텔", "쇼핑", "백화점", "롯데월드", "마트", "학교", "병원", "청사", "관사", "사옥",
 ]
+
+PLANT_CATEGORY_KEYWORDS = ["플랜트", "화공", "에너지", "환경", "하이테크", "산업설비", "EPC", "바이오"]
+
+BARE_CATEGORY_NAMES = {
+    "플랜트", "플랜트부문", "플랜트사업", "해외플랜트", "국내플랜트",
+    "화공", "에너지", "환경", "건축", "토목", "주택", "인프라",
+    "해외", "국내", "개발", "도급", "자체", "민간", "공공", "관급", "기타",
+}
 
 SUMMARY_ROW_WORDS = {"합계", "소계", "계", "총계", "기타", "합계금액", "total", "subtotal"}
 
@@ -407,6 +428,24 @@ def is_excluded_non_plant(text: str) -> bool:
     if "플랜트" in text or "EPC" in text.upper():
         return False
     return any(w in text for w in NON_PLANT_EXCLUDE)
+
+
+def is_entity_only_name(raw_name: str) -> bool:
+    """매출처·발주처 표에서 회사명/지자체명만 잘못 들어온 행 판별"""
+    s = raw_name.strip()
+    # 프로젝트/설비 키워드가 있으면 실제 공사명으로 인정
+    if any(k in s for k in ["공사", "프로젝트", "사업", "시설", "플랜트", "설비", "발전", "공장", "캠퍼스", "패키지", "PKG", "단계", "처리", "정비", "증설", "현대화", "신축", "건설", "터미널", "라인", "LINE", "Train"]):
+        # 단, '한국전력공사'/'한국가스공사' 같은 공기업 사명 자체는 제외
+        if s in {"한국전력공사", "한국가스공사", "한국수자원공사", "한국토지주택공사", "한국도로공사"}:
+            return True
+        return False
+    if re.search(r"(?:\(주\)|주식회사|㈜)\s*$", s) or s.startswith("(주)") or s.startswith("㈜"):
+        return True
+    if re.fullmatch(r"[가-힣]{2,6}(?:시|군|구|청)", s):
+        return True
+    if s in {"광양그린에너지", "내포그린에너지"}:
+        return True
+    return False
 
 
 def detect_table_unit_multiplier(table: Any) -> int:
@@ -578,14 +617,19 @@ def parse_periodic_backlog_tables(
                 continue
             if any(raw_name.startswith(w) for w in ["합계", "소계", "총계", "기타(", "기타 ", "계("]):
                 continue
-            # 단순 부문명 합계 행(예: '플랜트부문', '해외플랜트') 제외: 프로젝트명이 부문명 자체인 경우
-            if norm_name in {"플랜트", "플랜트부문", "플랜트사업", "해외플랜트", "국내플랜트", "화공", "에너지", "환경", "건축", "토목", "주택"}:
+            # 단순 부문명/지역명 합계 행 제외
+            if norm_name in BARE_CATEGORY_NAMES:
+                continue
+            # 발주처/매출처 사명만 들어온 비수주 표 행 제외
+            if is_entity_only_name(raw_name):
                 continue
 
             combined_text = f"{raw_cat} {raw_name}".strip()
             if is_excluded_non_plant(combined_text):
                 continue
-            if not (is_plant_related(combined_text) or table_is_plant_section):
+            # 2단 필터: 1) 부문이 플랜트/화공/에너지/환경/하이테크/바이오면 무조건 포함, 2) 그 외 부문은 공종 키워드 매칭
+            cat_is_plant = any(k in raw_cat for k in PLANT_CATEGORY_KEYWORDS)
+            if not (cat_is_plant or is_plant_related(combined_text) or table_is_plant_section):
                 continue
 
             contract_krw = parse_krw_amount(row[col_contract], unit_mult) if col_contract is not None else 0
@@ -665,26 +709,40 @@ def parse_periodic_backlog_tables(
 # 2. 비상장사 보완용 Google News RSS 수집기
 # ---------------------------------------------------------------------------
 
+RSS_NOISE_PATTERNS = [
+    "[굿모닝", "[건설 라운지", "[건설업계", "[건설·분양오늘", "건설업계 소식",
+    "돌파구는", "중심으로 개편", "실적", "영업익", "주가", "분양", "재건축", "재개발", "아파트", "인력",
+]
+
+
+def is_noisy_rss_title(title: str) -> bool:
+    return any(p in title for p in RSS_NOISE_PATTERNS)
+
+
 def fetch_plant_news_rss(company_info: dict[str, Any], limit: int = 5) -> list[PlantProject]:
-    """Google News RSS에서 건설사별 플랜트 수주 기사 수집"""
+    """Google News RSS에서 건설사별 플랜트 수주 기사 수집 (단신·모음 기사 제외)"""
     if feedparser is None:
         print("[WARN] feedparser 패키지가 설치되어 있지 않습니다.", file=sys.stderr)
         return []
 
     comp = company_info["name"]
-    query = urllib.parse.quote(f'"{comp}" (플랜트 OR EPC OR 발전소 OR 화공 OR 수처리 OR LNG) 수주')
+    query = urllib.parse.quote(f'"{comp}" (플랜트 OR EPC OR 발전소 OR 화공 OR 수처리 OR LNG OR 바이오) (수주 OR 계약 OR 착공)')
     rss_url = f"https://news.google.com/rss/search?q={query}&hl=ko&gl=KR&ceid=KR:ko"
     feed = feedparser.parse(rss_url)
 
     projects: list[PlantProject] = []
     today = datetime.today()
-    for entry in feed.entries[:limit]:
+    for entry in feed.entries[:limit * 2]:
         title = (entry.get("title") or "").strip()
         link = entry.get("link") or "https://news.google.com"
-        if not title or not is_plant_related(title):
+        if not title or is_noisy_rss_title(title) or not is_plant_related(title):
             continue
 
-        amount = parse_krw_amount(title)
+        amount = parse_krw_amount_explicit(title)
+        # 금액이 아예 없고 단순 동향 기사면 스킵 (단, '수주'/'계약'/'착공'/'EPC 수행' 명시는 유지)
+        if amount < 1_000_000_000 and not any(k in title for k in ["수주", "본계약", "착공", "EPC 수행"]):
+            continue
+
         country, is_overseas = detect_country(title)
         pub_dt = today
         if entry.get("published_parsed"):
@@ -713,9 +771,11 @@ def fetch_plant_news_rss(company_info: dict[str, Any], limit: int = 5) -> list[P
                 source_url=link,
                 as_of_date=pub_str,
                 is_recent_30d=is_recent,
-                summary="Google News RSS 자동 수집 (세부 금액·기간은 원문 기사 확인 필요)",
+                summary="Google News RSS 자동 수집 (언론 추정치 · 세부 금액/기간은 원문 기사 확인 필요)",
             )
         )
+        if len(projects) >= limit:
+            break
     return projects
 
 
@@ -743,9 +803,19 @@ def load_seed_projects(seed_path: Path) -> list[PlantProject]:
         valid_fields = set(PlantProject.__dataclass_fields__.keys())
         out: list[PlantProject] = []
         for item in items:
-            if isinstance(item, dict) and item.get("company") and item.get("project_name"):
-                filtered = {k: v for k, v in item.items() if k in valid_fields}
-                out.append(PlantProject(**filtered))
+            if not (isinstance(item, dict) and item.get("company") and item.get("project_name")):
+                continue
+            name = str(item.get("project_name", "")).strip()
+            src = str(item.get("source_type", ""))
+            # 기존 시드에 남아있던 잡음 행 자동 정화
+            if name.replace(" ", "").lower() in BARE_CATEGORY_NAMES:
+                continue
+            if is_entity_only_name(name) or is_excluded_non_plant(name):
+                continue
+            if src == "뉴스/RSS" and is_noisy_rss_title(name):
+                continue
+            filtered = {k: v for k, v in item.items() if k in valid_fields}
+            out.append(PlantProject(**filtered))
         return out
     except Exception as exc:
         print(f"[WARN] 기존 시드 파일 로드 실패 ({seed_path}): {exc}", file=sys.stderr)
