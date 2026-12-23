@@ -32,16 +32,10 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run Open DART + RSS collector (merge with existing seed)
+      - name: Run Open DART (수시공시 + 정기보고서 수주상황) + RSS collector
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: |
-          if [ -n "$GEMINI_API_KEY" ]; then
-            python collector.py --days 180 --seed data/projects.json --with-gemini --out data/projects.json
-          else
-            python collector.py --days 180 --seed data/projects.json --out data/projects.json
-          fi
+        run: python collector.py --days 180 --seed data/projects.json --out data/projects.json
 
       - name: Commit updated data/projects.json
         run: |

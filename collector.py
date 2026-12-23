@@ -354,94 +354,256 @@ def parse_single_contract_disclosure(
     )
 
 
-def extract_backlog_tables_html(doc_text: str) -> list[str]:
-    """정기보고서 XML/HTML에서 '수주상황' 관련 테이블 HTML 조각만 추출"""
-    soup = BeautifulSoup(doc_text, "lxml")
-    tables: list[str] = []
-    for table in soup.find_all("table"):
-        text = table.get_text(" ", strip=True)
-        if all(k in text for k in ["수주잔고"]) and any(k in text for k in ["품목", "공사명", "프로젝트", "계약", "수주총액"]):
-            tables.append(str(table))
-    return tables[:5]
+NON_PLANT_EXCLUDE = [
+    "아파트", "재건축", "재개발", "주상복합", "오피스텔", "공동주택", "주택",
+    "고속도로", "철도", "지하철", "교량", "터널", "도로", "택지", "도시개발",
+    "지식산업센터", "물류센터", "리모델링", "근린생활", "상가",
+]
+
+SUMMARY_ROW_WORDS = {"합계", "소계", "계", "총계", "기타", "합계금액", "total", "subtotal"}
+
+PROJECT_GROUP_RULES: list[tuple[str, list[str]]] = [
+    ("울산 샤힌 프로젝트", ["샤힌", "SHAHEEN"]),
+    ("사우디 파드힐리 가스 증설", ["파드힐리", "FADHILI"]),
+    ("사우디 자푸라 가스처리 2단계", ["자푸라", "JAFURAH"]),
+]
 
 
-def normalize_tables_with_gemini(
+def detect_project_group(text: str) -> str:
+    upper = text.upper()
+    for group_name, kws in PROJECT_GROUP_RULES:
+        if any(k.upper() in upper for k in kws):
+            return group_name
+    return ""
+
+
+def is_excluded_non_plant(text: str) -> bool:
+    if "플랜트" in text or "EPC" in text.upper():
+        return False
+    return any(w in text for w in NON_PLANT_EXCLUDE)
+
+
+def detect_table_unit_multiplier(table: Any) -> int:
+    """테이블 상단 문맥과 헤더에서 금액 단위(억원/백만원/천원/원) 자동 판별"""
+    context_parts: list[str] = []
+    # 이전 형제 요소 최대 5개 탐색
+    sib = table.previous_sibling
+    steps = 0
+    while sib is not None and steps < 8:
+        txt = sib.get_text(" ", strip=True) if hasattr(sib, "get_text") else str(sib).strip()
+        if txt:
+            context_parts.append(txt[:200])
+            steps += 1
+        sib = sib.previous_sibling
+    # 테이블 자체 앞부분 텍스트도 포함
+    context_parts.append(table.get_text(" ", strip=True)[:300])
+    ctx = " ".join(context_parts).replace(" ", "")
+
+    if "단위:억원" in ctx or "(억원)" in ctx or "단위:억" in ctx:
+        return 100_000_000
+    if "단위:백만원" in ctx or "(백만원)" in ctx or "단위:백만" in ctx:
+        return 1_000_000
+    if "단위:천원" in ctx or "(천원)" in ctx:
+        return 1_000
+    if "백만원" in ctx[:400]:
+        return 1_000_000
+    if "억원" in ctx[:400]:
+        return 100_000_000
+    if "천원" in ctx[:400]:
+        return 1_000
+    return 1
+
+
+def expand_html_table(table: Any) -> list[list[str]]:
+    """rowspan/colspan이 섞인 DART HTML 테이블을 2차원 문자열 격자로 전개"""
+    rows = table.find_all("tr")
+    grid: list[list[str]] = []
+    spans: dict[tuple[int, int], str] = {}
+
+    for r_idx, tr in enumerate(rows):
+        row_cells: list[str] = []
+        c_idx = 0
+        for cell in tr.find_all(["th", "td"]):
+            while (r_idx, c_idx) in spans:
+                row_cells.append(spans.pop((r_idx, c_idx)))
+                c_idx += 1
+
+            text = re.sub(r"\s+", " ", cell.get_text(" ", strip=True))
+            try:
+                rs = max(1, min(int(cell.get("rowspan") or 1), 50))
+            except ValueError:
+                rs = 1
+            try:
+                cs = max(1, min(int(cell.get("colspan") or 1), 30))
+            except ValueError:
+                cs = 1
+
+            for dc in range(cs):
+                row_cells.append(text)
+                for dr in range(1, rs):
+                    spans[(r_idx + dr, c_idx + dc)] = text
+            c_idx += cs
+
+        while (r_idx, c_idx) in spans:
+            row_cells.append(spans.pop((r_idx, c_idx)))
+            c_idx += 1
+
+        if any(cell.strip() for cell in row_cells):
+            grid.append(row_cells)
+
+    if not grid:
+        return []
+    max_cols = max(len(r) for r in grid)
+    return [r + [""] * (max_cols - len(r)) for r in grid]
+
+
+def parse_periodic_backlog_tables(
     company_info: dict[str, Any],
-    tables_html: list[str],
+    doc_text: str,
     rcept_no: str,
     as_of_date: str,
 ) -> list[PlantProject]:
-    """(선택) Gemini API로 회사별 제각각인 '수주상황' 표를 표준 스키마 JSON으로 정형화"""
-    api_key = os.environ.get("GEMINI_API_KEY")
-    if not api_key or not tables_html:
-        return []
+    """
+    AI API 없이 순수 Python(BeautifulSoup)으로 DART 정기보고서 '수주상황' 표 파싱.
+    - 10개사별 상이한 컬럼명·rowspan/colspan·금액 단위(백만원/억원/천원) 자동 처리
+    - 플랜트/EPC 키워드 필터링 및 주택/토목/합계 행 제외
+    """
+    soup = BeautifulSoup(doc_text, "lxml")
+    extracted: list[PlantProject] = []
 
-    try:
-        from google import genai
-        from google.genai import types
-    except ImportError:
-        print("[WARN] google-genai 패키지가 없어 Gemini 정규화를 건너뜁니다.", file=sys.stderr)
-        return []
-
-    client = genai.Client(api_key=api_key)
-    prompt = f"""
-다음은 {company_info['name']}의 DART 정기보고서 '수주상황' 테이블 HTML입니다.
-이 중 **플랜트/EPC/화공/가스/발전/수처리/반도체·배터리 산업플랜트**에 해당하는 프로젝트 행만 추출해 JSON 배열로 반환하세요.
-주택·아파트·일반 토목/도로는 제외하세요.
-
-반환 JSON 배열의 각 객체 스키마:
-- project_name (string)
-- client (string, 비공개/유보면 "발주처 유보 (NDA)")
-- country (string, 국내면 "대한민국")
-- is_overseas (boolean)
-- sector ("화공/정유" | "가스/LNG" | "발전/에너지" | "환경/수처리" | "산업/반도체·배터리")
-- contract_amount_krw (integer, 원 단위 — 표의 단위(백만원/억원 등)를 반드시 환산)
-- backlog_krw (integer, 원 단위)
-- start_date (YYYY-MM-DD)
-- end_date (YYYY-MM-DD)
-- progress_pct (number, 0~100)
-- is_confidential (boolean)
-- summary (string, 한 줄 요약)
-
-HTML 테이블:
-{"".join(tables_html)[:45000]}
-"""
-    resp = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=prompt,
-        config=types.GenerateContentConfig(response_mime_type="application/json"),
-    )
-    parsed = json.loads(resp.text or "[]")
-    out: list[PlantProject] = []
-    for item in parsed if isinstance(parsed, list) else []:
-        name = str(item.get("project_name", "")).strip()
-        if not name:
+    for table in soup.find_all("table"):
+        preview = table.get_text(" ", strip=True)
+        if "수주잔고" not in preview:
             continue
-        out.append(
-            PlantProject(
-                id=make_project_id(company_info["name"], name, rcept_no),
-                company=company_info["name"],
-                is_listed=company_info["is_listed"],
-                project_name=name,
-                client=str(item.get("client") or "확인 필요"),
-                country=str(item.get("country") or "대한민국"),
-                is_overseas=bool(item.get("is_overseas", False)),
-                sector=str(item.get("sector") or classify_sector(name)),
-                contract_amount_krw=int(item.get("contract_amount_krw") or 0),
-                backlog_krw=int(item.get("backlog_krw") or 0),
-                start_date=normalize_date(str(item.get("start_date", "")), as_of_date),
-                end_date=normalize_date(str(item.get("end_date", "")), ""),
-                progress_pct=float(item.get("progress_pct") or 0.0),
-                status="진행중",
-                is_confidential=bool(item.get("is_confidential", False)),
-                source_type="DART_정기",
-                source_url=f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}",
-                as_of_date=as_of_date,
-                is_recent_30d=False,
-                summary=str(item.get("summary") or "DART 정기보고서 수주상황 추출"),
+        if not any(k in preview for k in ["품목", "공사명", "프로젝트", "계약", "수주총액", "현장"]):
+            continue
+
+        unit_mult = detect_table_unit_multiplier(table)
+        grid = expand_html_table(table)
+        if len(grid) < 2:
+            continue
+
+        # 상단 1~3행을 헤더로 판별해 열 이름 합치기
+        header_end = 1
+        for i in range(min(3, len(grid))):
+            row_joined = " ".join(grid[i])
+            if any(k in row_joined for k in ["수주잔고", "수주총액", "계약금액", "품목", "공사명", "납기", "금액", "수량"]):
+                header_end = i + 1
+
+        col_count = len(grid[0])
+        headers = [
+            " ".join(dict.fromkeys(grid[r][c] for r in range(header_end) if grid[r][c])).strip()
+            for c in range(col_count)
+        ]
+
+        def find_col(include: list[str], exclude: list[str] | None = None) -> int | None:
+            ex = exclude or []
+            for idx, h in enumerate(headers):
+                norm = h.replace(" ", "")
+                if any(k in norm for k in include) and not any(e in norm for e in ex):
+                    return idx
+            return None
+
+        col_cat = find_col(["구분", "부문", "사업부", "공종", "지역"])
+        col_name = find_col(["공사명", "프로젝트", "사업명", "현장명", "계약명", "품목", "주요"], exclude=["수량", "금액"])
+        col_client = find_col(["발주처", "거래처", "고객", "계약상대"])
+        col_contract = find_col(["수주총액", "계약금액", "도급액", "수주액", "계약액"], exclude=["수량", "잔고"])
+        col_backlog = find_col(["수주잔고", "잔고"], exclude=["수량"])
+        col_start = find_col(["수주일", "착공", "계약일", "시작"])
+        col_end = find_col(["납기", "준공", "종료", "완료"])
+        col_period = find_col(["계약기간", "공사기간", "사업기간", "기간"])
+        col_progress = find_col(["진행률", "공정률", "진척"])
+
+        if col_name is None or (col_contract is None and col_backlog is None):
+            continue
+
+        for row in grid[header_end:]:
+            raw_name = row[col_name].strip() if col_name < len(row) else ""
+            raw_cat = row[col_cat].strip() if (col_cat is not None and col_cat < len(row)) else ""
+            norm_name = raw_name.replace(" ", "").lower()
+
+            if not raw_name or len(raw_name) < 2:
+                continue
+            if norm_name in SUMMARY_ROW_WORDS or raw_cat.replace(" ", "").lower() in SUMMARY_ROW_WORDS:
+                continue
+            if any(raw_name.startswith(w) for w in ["합계", "소계", "총계", "기타(", "기타 "]):
+                continue
+
+            combined_text = f"{raw_cat} {raw_name}".strip()
+            if is_excluded_non_plant(combined_text):
+                continue
+            if not is_plant_related(combined_text):
+                continue
+
+            contract_krw = parse_krw_amount(row[col_contract], unit_mult) if col_contract is not None else 0
+            backlog_krw = parse_krw_amount(row[col_backlog], unit_mult) if col_backlog is not None else 0
+            if contract_krw <= 0 and backlog_krw > 0:
+                contract_krw = backlog_krw
+            # 최소 10억원 이상 주요 플랜트만 반영 (소규모 유지보수/오파싱 제외)
+            if max(contract_krw, backlog_krw) < 1_000_000_000:
+                continue
+            # 비정상 과대치(100조원 초과) 방어
+            if contract_krw > 100_000_000_000_000 or backlog_krw > 100_000_000_000_000:
+                continue
+
+            # 기간 추출
+            start_dt = normalize_date(row[col_start], "") if col_start is not None else ""
+            end_dt = normalize_date(row[col_end], "") if col_end is not None else ""
+            if col_period is not None and (not start_dt or not end_dt):
+                dates = re.findall(r"20\d{2}\D{0,2}\d{1,2}(?:\D{0,2}\d{1,2})?", row[col_period])
+                if len(dates) >= 2:
+                    start_dt = start_dt or normalize_date(dates[0], "")
+                    end_dt = end_dt or normalize_date(dates[1], "")
+            if not start_dt:
+                start_dt = as_of_date
+            if not end_dt:
+                end_dt = (datetime.today() + timedelta(days=365 * 2)).strftime("%Y-%m-%d")
+
+            # 진행률
+            progress = 0.0
+            if col_progress is not None and row[col_progress]:
+                m_pct = re.search(r"(\d+(?:\.\d+)?)", row[col_progress])
+                if m_pct:
+                    progress = max(0.0, min(100.0, float(m_pct.group(1))))
+            elif contract_krw > 0 and backlog_krw >= 0:
+                progress = round(max(0.0, min(100.0, (1.0 - backlog_krw / contract_krw) * 100.0)), 1)
+
+            client = row[col_client].strip() if (col_client is not None and row[col_client].strip()) else "DART 정기보고서 참조"
+            is_conf = any(w in (client + raw_name) for w in ["유보", "비공개", "비밀유지"])
+            if is_conf and "유보" in client:
+                client = "발주처 유보 (NDA)"
+
+            country, is_overseas = detect_country(combined_text)
+            if not is_overseas and "해외" in raw_cat:
+                country, is_overseas = "해외(정기보고서)", True
+
+            extracted.append(
+                PlantProject(
+                    id=make_project_id(company_info["name"], raw_name, rcept_no),
+                    company=company_info["name"],
+                    is_listed=company_info["is_listed"],
+                    project_name=raw_name[:120],
+                    client=client[:80],
+                    country=country,
+                    is_overseas=is_overseas,
+                    sector=classify_sector(combined_text),
+                    contract_amount_krw=contract_krw,
+                    backlog_krw=backlog_krw,
+                    start_date=start_dt,
+                    end_date=end_dt,
+                    progress_pct=progress,
+                    status="진행중",
+                    is_confidential=is_conf,
+                    source_type="DART_정기",
+                    source_url=f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}",
+                    as_of_date=as_of_date,
+                    is_recent_30d=False,
+                    project_group=detect_project_group(raw_name),
+                    summary=f"DART 정기보고서 수주상황 자동 추출 (부문: {raw_cat or '플랜트'})",
+                )
             )
-        )
-    return out
+
+    return extracted
 
 
 # ---------------------------------------------------------------------------
@@ -540,7 +702,7 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=120, help="Open DART 공시 조회 기간(일, 기본 120)")
     parser.add_argument("--rss-only", action="store_true", help="DART API 없이 뉴스 RSS만 테스트 수집")
     parser.add_argument("--rss-all", action="store_true", help="비상장 4개사뿐 아니라 10개사 전체 RSS 수집")
-    parser.add_argument("--with-gemini", action="store_true", help="정기보고서 수주상황 표를 Gemini API로 정형화")
+    parser.add_argument("--no-periodic", action="store_true", help="정기보고서 수주상황 표 파싱 건너뛰기")
     parser.add_argument("--seed", type=str, default="", help="기존 projects.json과 병합할 시드 파일 경로")
     parser.add_argument("--out", type=str, default="data/projects.json", help="출력 JSON 경로")
     args = parser.parse_args()
@@ -579,8 +741,8 @@ def main() -> None:
                         except Exception as exc:
                             print(f"        [WARN] 수시공시 파싱 실패 ({d.get('rcept_no')}): {exc}", file=sys.stderr)
 
-                # (b) 최신 정기보고서 1건의 '수주상황' 표 추출 (Gemini 옵션 활성화 시)
-                if args.with_gemini:
+                # (b) 최신 정기보고서 1건의 '수주상황' 표 순수 Python 파싱 (AI 한도 0)
+                if not args.no_periodic:
                     periodic = [
                         d for d in disclosures
                         if any(k in d.get("report_nm", "") for k in ["분기보고서", "반기보고서", "사업보고서"])
@@ -589,10 +751,9 @@ def main() -> None:
                         latest = periodic[0]
                         try:
                             doc_text = download_dart_document_text(dart_api_key, latest["rcept_no"])
-                            tables = extract_backlog_tables_html(doc_text)
                             as_of = normalize_date(latest.get("rcept_dt", ""), datetime.today().strftime("%Y-%m-%d"))
-                            extracted = normalize_tables_with_gemini(info, tables, latest["rcept_no"], as_of)
-                            print(f"        [Gemini] 정기보고서 수주상황 {len(extracted)}건 추출")
+                            extracted = parse_periodic_backlog_tables(info, doc_text, latest["rcept_no"], as_of)
+                            print(f"        [정기보고서] {latest.get('report_nm')} -> 수주상황 {len(extracted)}건 추출")
                             collected.extend(extracted)
                         except Exception as exc:
                             print(f"        [WARN] 정기보고서 파싱 실패 ({latest.get('rcept_no')}): {exc}", file=sys.stderr)
