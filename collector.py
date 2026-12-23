@@ -59,25 +59,26 @@ TARGET_COMPANIES: list[dict[str, Any]] = [
 PLANT_KEYWORDS = [
     "플랜트", "EPC", "정유", "석유화학", "NCC", "스팀크래커", "크래커", "샤힌", "SHAHEEN",
     "가스", "LNG", "LNG터미널", "액화터미널", "저장터미널",
-    "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력",
-    "화공", "비료", "암모니아", "메탄올", "수소", "연료전지", "SOFC", "CCUS", "에너지",
-    "수처리", "담수화", "소각", "자원회수", "폐수", "초순수", "하수", "정수", "환경",
-    "반도체", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "클린룸",
-    "바이오", "BIO", "제약", "의약품", "바이오로직스", "GMP",
+    "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력", "신한울",
+    "화공", "비료", "암모니아", "메탄올", "수소", "연료전지", "SOFC", "CCUS", "에너지", "SAF",
+    "수처리", "담수화", "소각", "자원회수", "폐수", "초순수", "하수처리", "정수장", "환경플랜트", "바이오매스",
+    "반도체", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "클린룸", "크린룸",
+    "바이오", "BIO", "제약", "의약품", "바이오로직스", "BIOREFINERY", "GMP",
     "저장탱크", "변전", "송전", "터빈", "보일러", "산업설비", "생산시설",
     "파드힐리", "FADHILI", "자푸라", "JAFURAH", "아미랄", "AMIRAL", "바라카", "BARAKAH",
+    "BARKA", "GHUBRAH", "SHUWEIHAT", "AQUAPOLO", "REUSO", "TAZIZ", "ROSMARI",
     "REFINERY", "PETROCHEMICAL", "CHEMICAL", "GAS", "POWER", "SOLAR", "NUCLEAR",
     "WATER", "DESALINATION", "AMMONIA", "METHANOL", "HYDROGEN", "FERTILIZER",
     "POLYMER", "CRACKER", "ETHYLENE", "UTILITY", "FAB", "SEMICONDUCTOR", "BATTERY",
-    "STEEL", "CCPP", "COMBINED", "TRAIN", "PLANT", "PDH", "HDPE", "LINE",
+    "STEEL", "CCPP", "COMBINED", "TRAIN", "PLANT", "PDH", "HDPE", "LINE", "OGP",
 ]
 
 SECTOR_RULES: list[tuple[str, list[str]]] = [
-    ("가스/LNG", ["LNG", "가스", "파드힐리", "자푸라", "액화", "저장탱크", "황회수"]),
-    ("화공/정유", ["석유화학", "화공", "정유", "스팀크래커", "NCC", "샤힌", "비료", "암모니아", "메탄올", "에틸렌", "폴리머", "아미랄", "SAF"]),
-    ("발전/에너지", ["발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력", "연료전지", "SOFC", "신한울"]),
-    ("환경/수처리", ["수처리", "담수화", "폐수", "초순수", "하수", "소각", "자원회수", "환경"]),
-    ("산업/반도체·배터리", ["반도체", "Fab", "클린룸", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "바이오", "BIO", "제약", "바이오로직스", "GMP"]),
+    ("가스/LNG", ["LNG", "가스", "파드힐리", "FADHILI", "자푸라", "JAFURAH", "액화", "저장탱크", "황회수", "OGP", "ROSMARI"]),
+    ("화공/정유", ["석유화학", "화공", "정유", "스팀크래커", "NCC", "샤힌", "SHAHEEN", "비료", "암모니아", "메탄올", "TAZIZ", "에틸렌", "폴리머", "아미랄", "AMIRAL", "SAF", "BIOREFINERY"]),
+    ("발전/에너지", ["발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력", "연료전지", "SOFC", "신한울", "바이오매스", "POWER", "SOLAR", "CCPP"]),
+    ("환경/수처리", ["수처리", "담수화", "폐수", "초순수", "하수", "정수장", "소각", "자원회수", "환경플랜트", "BARKA", "GHUBRAH", "SHUWEIHAT", "AQUAPOLO", "REUSO", "WATER", "DESALINATION"]),
+    ("산업/반도체·배터리", ["반도체", "Fab", "클린룸", "크린룸", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "바이오", "BIO", "제약", "바이오로직스", "GMP"]),
 ]
 
 KNOWN_COUNTRIES = [
@@ -392,19 +393,29 @@ def parse_single_contract_disclosure(
 
 
 NON_PLANT_EXCLUDE = [
+    # 주택·아파트 브랜드
     "아파트", "재건축", "재개발", "주상복합", "오피스텔", "공동주택", "주택",
-    "고속도로", "철도", "지하철", "교량", "터널", "도로", "택지", "도시개발",
-    "지식산업센터", "물류센터", "리모델링", "근린생활", "상가",
-    "복합개발", "공원", "특례사업", "버스터미널", "서남부터미널", "평촌 터미널",
+    "자이", "힐스테이트", "디에이치", "푸르지오", "래미안", "E편한세상", "아크로",
+    "롯데캐슬", "르엘", "더샵", "드파인", "SK뷰", "포레나", "센트레빌", "아이파크", "위브",
+    # 도시개발·건축·상업시설
+    "도시환경정비", "정비사업", "역세권", "개발사업", "업무시설", "복합용지", "복합개발",
+    "복합시설", "지식산업센터", "물류센터", "리모델링", "근린생활", "상가", "오피스",
+    "공원", "특례사업", "버스터미널", "서남부터미널", "평촌 터미널",
     "호텔", "쇼핑", "백화점", "롯데월드", "마트", "학교", "병원", "청사", "관사", "사옥",
+    "GBC", "글로벌비즈니스", "파크사이드", "더그리드", "블록", "단지조성", "택지", "도시개발",
+    # 토목·철도·도로·항만
+    "고속도로", "철도", "지하철", "복선전철", "전철", "노반", "교량", "터널", "도로",
+    "항만", "부두", "공항", "활주로", "하수관로",
+    "RAIL", "METRO", "SUBWAY", "HIGHWAY", "ROAD", "BRIDGE", "TUNNEL", "LINK PROJECT",
 ]
 
-PLANT_CATEGORY_KEYWORDS = ["플랜트", "화공", "에너지", "환경", "하이테크", "산업설비", "EPC", "바이오"]
+PLANT_CATEGORY_KEYWORDS = ["플랜트", "화공", "에너지", "하이테크", "산업설비", "EPC", "바이오"]
 
 BARE_CATEGORY_NAMES = {
     "플랜트", "플랜트부문", "플랜트사업", "해외플랜트", "국내플랜트",
     "화공", "에너지", "환경", "건축", "토목", "주택", "인프라",
     "해외", "국내", "개발", "도급", "자체", "민간", "공공", "관급", "기타",
+    "플랜트건설등",
 }
 
 SUMMARY_ROW_WORDS = {"합계", "소계", "계", "총계", "기타", "합계금액", "total", "subtotal"}
@@ -425,9 +436,11 @@ def detect_project_group(text: str) -> str:
 
 
 def is_excluded_non_plant(text: str) -> bool:
-    if "플랜트" in text or "EPC" in text.upper():
+    upper = text.upper()
+    # 명시적 플랜트/발전/화공/LNG 프로젝트가 아닌 이상 제외 키워드 엄격 적용
+    if any(k in upper for k in ["플랜트", "LNG", "석유화학", "스팀크래커", "샤힌", "SHAHEEN", "발전소", "원전", "소각로"]):
         return False
-    return any(w in text for w in NON_PLANT_EXCLUDE)
+    return any(w.upper() in upper for w in NON_PLANT_EXCLUDE)
 
 
 def is_entity_only_name(raw_name: str) -> bool:
@@ -604,8 +617,6 @@ def parse_periodic_backlog_tables(
         if col_name is None or (col_contract is None and col_backlog is None):
             continue
 
-        table_is_plant_section = any(k in preceding_ctx for k in ["플랜트", "화공", "에너지", "발전", "환경", "EPC", "산업설비"])
-
         for row in grid[header_end:]:
             raw_name = row[col_name].strip() if col_name < len(row) else ""
             raw_cat = row[col_cat].strip() if (col_cat is not None and col_cat < len(row) and col_cat != col_name) else ""
@@ -627,9 +638,14 @@ def parse_periodic_backlog_tables(
             combined_text = f"{raw_cat} {raw_name}".strip()
             if is_excluded_non_plant(combined_text):
                 continue
-            # 2단 필터: 1) 부문이 플랜트/화공/에너지/환경/하이테크/바이오면 무조건 포함, 2) 그 외 부문은 공종 키워드 매칭
-            cat_is_plant = any(k in raw_cat for k in PLANT_CATEGORY_KEYWORDS)
-            if not (cat_is_plant or is_plant_related(combined_text) or table_is_plant_section):
+            # 엄격한 행 단위 2단 필터:
+            # 1) 행의 부문열(raw_cat) 자체가 주택/건축/토목이 아니면서 플랜트/화공/에너지/하이테크/바이오인 경우
+            # 2) 또는 공사명(raw_name) 자체에 명확한 플랜트 공종 키워드가 있는 경우
+            cat_is_plant = (
+                any(k in raw_cat for k in PLANT_CATEGORY_KEYWORDS)
+                and not any(bad in raw_cat for bad in ["주택", "건축", "토목", "개발", "인프라"])
+            )
+            if not (cat_is_plant or is_plant_related(raw_name)):
                 continue
 
             contract_krw = parse_krw_amount(row[col_contract], unit_mult) if col_contract is not None else 0
@@ -712,6 +728,7 @@ def parse_periodic_backlog_tables(
 RSS_NOISE_PATTERNS = [
     "[굿모닝", "[건설 라운지", "[건설업계", "[건설·분양오늘", "건설업계 소식",
     "돌파구는", "중심으로 개편", "실적", "영업익", "주가", "분양", "재건축", "재개발", "아파트", "인력",
+    "완전자회사", "자회사 편입", "중복상장", "주주환원", "이익률", "키워드-", "유라시아 터널",
 ]
 
 
@@ -807,10 +824,12 @@ def load_seed_projects(seed_path: Path) -> list[PlantProject]:
                 continue
             name = str(item.get("project_name", "")).strip()
             src = str(item.get("source_type", ""))
-            # 기존 시드에 남아있던 잡음 행 자동 정화
+            # 기존 시드에 남아있던 잡음·비플랜트(주택/건축/토목) 행 자동 정화
             if name.replace(" ", "").lower() in BARE_CATEGORY_NAMES:
                 continue
             if is_entity_only_name(name) or is_excluded_non_plant(name):
+                continue
+            if not is_plant_related(name):
                 continue
             if src == "뉴스/RSS" and is_noisy_rss_title(name):
                 continue
