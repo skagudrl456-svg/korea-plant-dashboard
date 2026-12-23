@@ -1,0 +1,2151 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>국내 건설사 플랜트 수주·프로젝트 대시보드</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    :root {
+      --background: #f8fafc;
+      --content: #f8fafc;
+      --card: #ffffff;
+      --sidebar: #f1f5f9;
+      --border: #e2e8f0;
+      --card-border: #e2e8f0;
+      --foreground: #0f172a;
+      --muted-foreground: #64748b;
+      --placeholder: #94a3b8;
+      --primary: #2563eb;
+      --primary-foreground: #ffffff;
+      --secondary: #f1f5f9;
+      --secondary-foreground: #0f172a;
+      --accent: #e2e8f0;
+      --link: #2563eb;
+      --success: #16a34a;
+      --warning: #d97706;
+      --error: #dc2626;
+      --chart-1: #2563eb;
+      --chart-2: #0891b2;
+      --chart-3: #d97706;
+      --chart-4: #16a34a;
+      --chart-5: #7c3aed;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #0b1120;
+        --content: #0b1120;
+        --card: #111827;
+        --sidebar: #0f172a;
+        --border: #1f2937;
+        --card-border: #1f2937;
+        --foreground: #f8fafc;
+        --muted-foreground: #94a3b8;
+        --placeholder: #64748b;
+        --primary: #3b82f6;
+        --primary-foreground: #ffffff;
+        --secondary: #1e293b;
+        --secondary-foreground: #f8fafc;
+        --accent: #1e293b;
+        --link: #60a5fa;
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #f87171;
+        --chart-1: #3b82f6;
+        --chart-2: #06b6d4;
+        --chart-3: #f59e0b;
+        --chart-4: #22c55e;
+        --chart-5: #a78bfa;
+      }
+    }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Pretendard", "Malgun Gothic", sans-serif;
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+    .drawer-backdrop {
+      background-color: color-mix(in srgb, var(--foreground) 32%, transparent);
+    }
+    .soft-badge-primary {
+      background-color: color-mix(in srgb, var(--primary) 14%, transparent);
+      color: var(--primary);
+      border: 1px solid color-mix(in srgb, var(--primary) 30%, transparent);
+    }
+    .soft-badge-success {
+      background-color: color-mix(in srgb, var(--success) 15%, transparent);
+      color: var(--success);
+      border: 1px solid color-mix(in srgb, var(--success) 32%, transparent);
+    }
+    .soft-badge-warning {
+      background-color: color-mix(in srgb, var(--warning) 16%, transparent);
+      color: var(--warning);
+      border: 1px solid color-mix(in srgb, var(--warning) 35%, transparent);
+    }
+    .soft-badge-error {
+      background-color: color-mix(in srgb, var(--error) 15%, transparent);
+      color: var(--error);
+      border: 1px solid color-mix(in srgb, var(--error) 32%, transparent);
+    }
+    .soft-badge-muted {
+      background-color: color-mix(in srgb, var(--muted-foreground) 12%, transparent);
+      color: var(--muted-foreground);
+      border: 1px solid var(--border);
+    }
+    .chip-active {
+      background-color: var(--primary);
+      color: var(--primary-foreground);
+      border-color: var(--primary);
+    }
+    .chip-inactive {
+      background-color: var(--card);
+      color: var(--foreground);
+      border-color: var(--border);
+    }
+    .chip-inactive:hover {
+      border-color: var(--primary);
+    }
+    .row-hover:hover {
+      background-color: color-mix(in srgb, var(--accent) 45%, transparent);
+    }
+    .chart-tooltip {
+      pointer-events: none;
+      transition: opacity 120ms ease;
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased m-0 p-0">
+  <div class="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-4 sm:py-5 space-y-4">
+
+    <!-- Header -->
+    <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 pb-3 border-b border-[var(--border)]">
+      <div class="space-y-1 min-w-0">
+        <div class="flex flex-wrap items-center gap-2">
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-[var(--foreground)]">
+            국내 건설사 플랜트 수주·프로젝트 대시보드
+          </h1>
+          <span id="datasetBadge" class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium soft-badge-primary">
+            주요 대형 플랜트 33건 · 10개사
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-[var(--muted-foreground)]">
+          상장 6개사 · 비상장 4개사 플랜트 EPC 수주잔고, 사업기간 및 공시 현황 통합 조회
+          <span class="mx-1.5">·</span>
+          <span id="asOfLabel" class="tabular-nums">기준일 2026-12-23</span>
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2 shrink-0">
+        <button id="reloadDataBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="23 4 23 10 17 10" />
+            <path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10" />
+          </svg>
+          최신 데이터 불러오기
+        </button>
+        <label class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] cursor-pointer transition-colors">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="17 8 12 3 7 8" />
+            <line x1="12" y1="3" x2="12" y2="15" />
+          </svg>
+          수동 JSON
+          <input id="jsonFileInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+        <button id="exportCsvBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">
+          <svg class="w-3.5 h-3.5 text-[var(--muted-foreground)]" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+            <polyline points="7 10 12 15 17 10" />
+            <line x1="12" y1="15" x2="12" y2="3" />
+          </svg>
+          CSV 내보내기
+        </button>
+        <button id="exportJsonBtn" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">
+          스키마 JSON
+        </button>
+      </div>
+    </header>
+
+    <!-- Upload Feedback Banner (Hidden by default) -->
+    <div id="statusBanner" class="hidden rounded-lg px-3.5 py-2.5 text-xs flex items-center justify-between gap-3 border border-[var(--border)] bg-[var(--card)]">
+      <span id="statusBannerText"></span>
+      <button id="resetSampleBtn" type="button" class="underline text-[var(--link)] shrink-0">샘플로 복원</button>
+    </div>
+
+    <!-- Section 1: KPI Cards (4) -->
+    <section aria-label="핵심 지표" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">총 수주잔고</span>
+          <span class="text-xs px-2 py-0.5 rounded-full soft-badge-primary tabular-nums" id="kpiBacklogRatio">잔고율 -%</span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--foreground)]" id="kpiTotalBacklog">-</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1 tabular-nums" id="kpiTotalContract">총 계약금액 -</div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">진행 중 프로젝트</span>
+          <span class="text-xs px-2 py-0.5 rounded-full soft-badge-warning tabular-nums" id="kpiNearingCount">준공임박 0건</span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--foreground)]" id="kpiProjectCount">-</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1 tabular-nums" id="kpiListingSplit">상장 -건 · 비상장 -건</div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">최근 30일 신규 수주</span>
+          <span class="text-xs px-2 py-0.5 rounded-full soft-badge-success tabular-nums" id="kpiRecentCount">0건</span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--foreground)]" id="kpiRecentAmount">-</div>
+          <div class="text-xs text-[var(--muted-foreground)] mt-1" id="kpiConfidentialNote">공시 유보(비공개) 0건 포함</div>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col justify-between gap-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-medium text-[var(--muted-foreground)]">해외 수주 비중</span>
+          <span class="text-xs text-[var(--muted-foreground)] tabular-nums" id="kpiOverseasCount">해외 0건</span>
+        </div>
+        <div>
+          <div class="text-2xl font-bold tracking-tight tabular-nums text-[var(--foreground)]" id="kpiOverseasShare">-</div>
+          <div class="w-full h-2 rounded-full bg-[var(--border)] overflow-hidden mt-2 flex">
+            <div id="kpiOverseasBar" class="h-full transition-all duration-300" style="background-color: var(--chart-1); width: 0%"></div>
+            <div id="kpiDomesticBar" class="h-full transition-all duration-300" style="background-color: var(--chart-4); width: 0%"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 2: Filter & Search Bar -->
+    <section aria-label="필터 및 검색" class="rounded-xl bg-[var(--card)] border border-[var(--border)] p-3.5 sm:p-4 space-y-3">
+      <!-- Top row: Search + Mobile filter toggle + Reset -->
+      <div class="flex flex-wrap items-center gap-2">
+        <div class="relative flex-1 min-w-[200px]">
+          <svg class="w-4 h-4 text-[var(--muted-foreground)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            id="searchInput"
+            type="text"
+            placeholder="프로젝트명, 발주처, 국가, 건설사 통합 검색..."
+            class="w-full pl-9 pr-3 py-1.5 rounded-lg text-xs sm:text-sm bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] placeholder:text-[var(--placeholder)] focus:outline-none focus:border-[var(--primary)]"
+          />
+        </div>
+
+        <button id="toggleFiltersBtn" type="button" class="sm:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)]">
+          필터 옵션
+          <span id="activeFilterCountBadge" class="hidden px-1.5 py-0.2 rounded-full text-xs soft-badge-primary">0</span>
+        </button>
+
+        <button id="resetFiltersBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-medium text-[var(--muted-foreground)] hover:text-[var(--foreground)] border border-transparent hover:border-[var(--border)] transition-colors">
+          필터 초기화
+        </button>
+      </div>
+
+      <!-- Collapsible filter controls (always visible on sm+) -->
+      <div id="filterControls" class="hidden sm:block space-y-3 pt-1">
+        <!-- Dropdown filters -->
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+          <label class="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+            상장 구분
+            <select id="listingFilter" class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="all">전체 (10개사)</option>
+              <option value="listed">상장 6개사</option>
+              <option value="unlisted">비상장 4개사</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+            지역 구분
+            <select id="regionFilter" class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="all">전체 (국내·해외)</option>
+              <option value="overseas">해외 프로젝트</option>
+              <option value="domestic">국내 프로젝트</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+            플랜트 공종
+            <select id="sectorFilter" class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="all">전체 공종</option>
+              <option value="화공/정유">화공/정유</option>
+              <option value="가스/LNG">가스/LNG</option>
+              <option value="발전/에너지">발전/에너지</option>
+              <option value="환경/수처리">환경/수처리</option>
+              <option value="산업/반도체·배터리">산업/반도체·배터리</option>
+            </select>
+          </label>
+
+          <label class="flex flex-col gap-1 text-xs text-[var(--muted-foreground)]">
+            진행 상태 / 공시
+            <select id="statusFilter" class="px-2.5 py-1.5 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+              <option value="all">전체 상태</option>
+              <option value="확정공시">공식 확정 (DART·G2B)</option>
+              <option value="언론추정">언론 추정 (미확정)</option>
+              <option value="진행중">진행중</option>
+              <option value="신규수주">신규수주 (최근 30일)</option>
+              <option value="준공임박">준공임박 (6개월 이내)</option>
+              <option value="유보">유보 (발주처/금액 비공개)</option>
+            </select>
+          </label>
+        </div>
+
+        <!-- Multi-select company chips -->
+        <div class="space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-medium text-[var(--muted-foreground)]">건설사 다중 선택</span>
+            <span id="selectedCompaniesHint" class="text-xs text-[var(--muted-foreground)]">전체 선택됨</span>
+          </div>
+          <div id="companyChips" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Section 3: Visualizations (2-column) -->
+    <section aria-label="차트 및 타임라인" class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- Left: Stacked Bar Chart by Company & Sector -->
+      <div class="lg:col-span-6 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col gap-3 min-w-0 relative">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">건설사별 수주 규모 · 공종 비중</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">막대 클릭 시 해당 건설사만 필터링됩니다</p>
+          </div>
+          <div class="inline-flex rounded-lg border border-[var(--border)] bg-[var(--background)] p-0.5 text-xs">
+            <button id="metricBacklogBtn" type="button" class="px-2.5 py-1 rounded-md font-medium transition-colors chip-active">수주잔고</button>
+            <button id="metricContractBtn" type="button" class="px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)]">계약금액</button>
+          </div>
+        </div>
+
+        <!-- Legend -->
+        <div id="sectorLegend" class="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--muted-foreground)]"></div>
+
+        <!-- SVG Container -->
+        <div id="stackedBarContainer" class="w-full overflow-x-auto min-h-[280px]"></div>
+
+        <!-- Floating Tooltip -->
+        <div id="barTooltip" class="chart-tooltip opacity-0 absolute z-20 rounded-lg bg-[var(--card)] border border-[var(--border)] shadow-lg px-3 py-2 text-xs text-[var(--foreground)] max-w-[240px]"></div>
+      </div>
+
+      <!-- Right: Project Timeline (Gantt Chart) -->
+      <div class="lg:col-span-6 rounded-xl bg-[var(--card)] border border-[var(--border)] p-4 flex flex-col gap-3 min-w-0">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold text-[var(--foreground)]">사업기간 타임라인 (간트 차트)</h2>
+            <p class="text-xs text-[var(--muted-foreground)]">준공 임박(6개월 이내) 프로젝트 강조 · 클릭 시 상세 열기</p>
+          </div>
+          <select id="ganttSortSelect" class="px-2.5 py-1 rounded-lg text-xs bg-[var(--background)] border border-[var(--border)] text-[var(--foreground)] focus:outline-none focus:border-[var(--primary)]">
+            <option value="nearing">준공 임박순</option>
+            <option value="backlog">수주잔고순</option>
+            <option value="start">착공일순</option>
+          </select>
+        </div>
+
+        <div id="ganttContainer" class="w-full overflow-x-auto max-h-[340px] overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+
+    <!-- Section 4: Detailed Project Table -->
+    <section aria-label="프로젝트 상세 목록" class="rounded-xl bg-[var(--card)] border border-[var(--border)] overflow-hidden">
+      <div class="px-4 py-3 border-b border-[var(--border)] flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-sm font-semibold text-[var(--foreground)]">프로젝트 상세 목록</h2>
+          <span id="tableCountBadge" class="px-2 py-0.5 rounded-full text-xs soft-badge-muted tabular-nums">0건</span>
+        </div>
+        <span class="text-xs text-[var(--muted-foreground)]">행을 클릭하면 우측 패널에서 원문 공시·상세 내역을 확인할 수 있습니다</span>
+      </div>
+
+      <div class="w-full overflow-x-auto">
+        <table class="w-full text-left border-collapse min-w-[920px]">
+          <thead>
+            <tr class="border-b border-[var(--border)] bg-[var(--background)] text-xs font-medium text-[var(--muted-foreground)]">
+              <th class="py-2.5 px-3 cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="company">건설사 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3 cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="project_name">프로젝트명 / 국가 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3 cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="sector">공종 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3">발주처</th>
+              <th class="py-2.5 px-3 text-right cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="contract_amount_krw">계약금액 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3 text-right cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="backlog_krw">수주잔고 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3 cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="progress_pct">진행률 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3 cursor-pointer select-none hover:text-[var(--foreground)]" data-sort="end_date">사업기간 <span class="sort-ind"></span></th>
+              <th class="py-2.5 px-3">상태 / 출처</th>
+            </tr>
+          </thead>
+          <tbody id="projectTableBody" class="divide-y divide-[var(--border)] text-xs"></tbody>
+        </table>
+      </div>
+
+      <div id="emptyTableState" class="hidden py-10 px-4 text-center space-y-2">
+        <p class="text-sm font-medium text-[var(--foreground)]">조건에 일치하는 프로젝트가 없습니다</p>
+        <p class="text-xs text-[var(--muted-foreground)]">검색어나 필터 조건을 변경하거나 초기화해 보세요.</p>
+      </div>
+    </section>
+
+    <!-- Footer Note -->
+    <footer class="text-xs text-[var(--muted-foreground)] flex flex-wrap items-center justify-between gap-2 pt-1 pb-4">
+      <span>데이터 기준: 상장 6개사(Open DART 수시·정기공시) / 비상장 4개사(DART 정기보고서 + 뉴스 RSS 보완)</span>
+      <span>* NDA 유보 건은 공시 해제 예정일까지 발주처·금액이 제한 표기됩니다.</span>
+    </footer>
+  </div>
+
+  <!-- Slide-over Detail Drawer -->
+  <div id="detailDrawerOverlay" class="hidden fixed inset-0 z-40 drawer-backdrop transition-opacity"></div>
+  <aside
+    id="detailDrawer"
+    aria-label="프로젝트 상세 정보"
+    class="fixed top-0 right-0 z-50 h-full w-full max-w-md bg-[var(--card)] border-l border-[var(--border)] shadow-2xl transform translate-x-full transition-transform duration-200 flex flex-col"
+  >
+    <div class="px-5 py-4 border-b border-[var(--border)] flex items-start justify-between gap-3">
+      <div class="min-w-0 space-y-1">
+        <div id="drawerBadges" class="flex flex-wrap items-center gap-1.5"></div>
+        <h3 id="drawerTitle" class="text-base font-bold text-[var(--foreground)] leading-snug"></h3>
+        <p id="drawerSubtitle" class="text-xs text-[var(--muted-foreground)]"></p>
+      </div>
+      <button id="closeDrawerBtn" type="button" aria-label="닫기" class="p-1.5 rounded-lg text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--background)] shrink-0">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <line x1="18" y1="6" x2="6" y2="18" />
+          <line x1="6" y1="6" x2="18" y2="18" />
+        </svg>
+      </button>
+    </div>
+
+    <div id="drawerBody" class="flex-1 overflow-y-auto p-5 space-y-4 text-xs"></div>
+
+    <div class="px-5 py-3.5 border-t border-[var(--border)] bg-[var(--background)] flex items-center justify-between gap-2">
+      <button id="copyProjectJsonBtn" type="button" class="px-3 py-2 rounded-lg text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--foreground)] hover:border-[var(--primary)] transition-colors">
+        JSON 복사
+      </button>
+      <a id="drawerSourceLink" href="#" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-medium bg-[var(--primary)] text-[var(--primary-foreground)] hover:opacity-90 transition-opacity">
+        원문 공시·기사 보기
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+          <polyline points="15 3 21 3 21 9" />
+          <line x1="10" y1="14" x2="21" y2="3" />
+        </svg>
+      </a>
+    </div>
+  </aside>
+
+  <script>
+    const REFERENCE_DATE = new Date('2026-12-23T00:00:00');
+    const NEARING_DAYS = 180;
+
+    const COMPANIES = [
+      { name: '삼성E&A', is_listed: true },
+      { name: '현대건설', is_listed: true },
+      { name: '삼성물산', is_listed: true },
+      { name: 'GS건설', is_listed: true },
+      { name: '대우건설', is_listed: true },
+      { name: 'DL이앤씨', is_listed: true },
+      { name: '현대엔지니어링', is_listed: false },
+      { name: 'SK에코플랜트', is_listed: false },
+      { name: '포스코이앤씨', is_listed: false },
+      { name: '롯데건설', is_listed: false },
+    ];
+
+    const SECTORS = [
+      { key: '화공/정유', colorVar: '--chart-1' },
+      { key: '가스/LNG', colorVar: '--chart-2' },
+      { key: '발전/에너지', colorVar: '--chart-3' },
+      { key: '환경/수처리', colorVar: '--chart-4' },
+      { key: '산업/반도체·배터리', colorVar: '--chart-5' },
+    ];
+
+    const SECTOR_COLOR_MAP = Object.fromEntries(SECTORS.map(s => [s.key, s.colorVar]));
+
+    // Curated dataset of major ongoing & recent plant EPC projects across 10 Korean EPCs (projects.json schema)
+    const SAMPLE_PROJECTS = [
+      // === 삼성E&A (상장) ===
+      {
+        id: '2024-SENA-001',
+        company: '삼성E&A',
+        is_listed: true,
+        project_group: '사우디 파드힐리 가스 증설',
+        project_name: '사우디 파드힐리(Fadhili) 가스 증설 패키지 1·4',
+        client: 'Saudi Aramco',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '가스/LNG',
+        contract_amount_krw: 8080000000000,
+        backlog_krw: 5490000000000,
+        start_date: '2024-04-02',
+        end_date: '2027-11-30',
+        progress_pct: 32.1,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '가스 처리시설 및 유틸리티·오프사이트(U&O) EPC 일괄 수행 (GS건설과 패키지 분담)'
+      },
+      {
+        id: '2026-SENA-002',
+        company: '삼성E&A',
+        is_listed: true,
+        project_name: '사우디 주베일 비료(암모니아·요소) 플랜트',
+        client: 'SABIC 자회사',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 4700000000000,
+        backlog_krw: 4610000000000,
+        start_date: '2026-09-11',
+        end_date: '2030-06-30',
+        progress_pct: 1.9,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '2026년 9월 단독 수주(약 34.6억 달러) — 사우디 동부 주베일 산업단지 대형 비료 생산시설'
+      },
+      {
+        id: '2026-SENA-003',
+        company: '삼성E&A',
+        is_listed: true,
+        project_name: '해외 대형 화공 플랜트 건설 본계약',
+        client: '발주처 유보 (NDA)',
+        country: '중동(비공개)',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 3600000000000,
+        backlog_krw: 3600000000000,
+        start_date: '2026-12-03',
+        end_date: '2029-12-31',
+        progress_pct: 0.5,
+        status: '신규수주',
+        is_confidential: true,
+        confidential_until: '2027-06-30',
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-12-03',
+        is_recent_30d: true,
+        summary: '2026년 12월 3.6조원대 해외 화공 플랜트 본계약 수주 (경영상 비밀유지 요청으로 발주처 유보)'
+      },
+      {
+        id: '2026-SENA-004',
+        company: '삼성E&A',
+        is_listed: true,
+        project_name: '중동 대규모 수처리 플랜트 EPC',
+        client: '중동 국영 수전력청',
+        country: 'UAE',
+        is_overseas: true,
+        sector: '환경/수처리',
+        contract_amount_krw: 1070000000000,
+        backlog_krw: 980000000000,
+        start_date: '2026-06-15',
+        end_date: '2029-03-31',
+        progress_pct: 8.4,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '2026년 6월 수주(약 7.9억 달러) — 친환경 산업용수·폐수 재이용 수처리 플랜트'
+      },
+      {
+        id: '2024-SENA-005',
+        company: '삼성E&A',
+        is_listed: true,
+        project_name: '평택 반도체 클러스터 초순수·폐수처리 플랜트',
+        client: '삼성전자',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 1180000000000,
+        backlog_krw: 260000000000,
+        start_date: '2024-06-01',
+        end_date: '2027-04-30',
+        progress_pct: 78.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '반도체 라인 용수 공급 및 친환경 수처리 설비 증설'
+      },
+
+      // === 현대건설 (상장) ===
+      {
+        id: '2023-HDEC-001',
+        company: '현대건설',
+        is_listed: true,
+        project_group: '울산 샤힌 프로젝트',
+        project_name: '울산 샤힌(Shaheen) 프로젝트 패키지 1 (주간사)',
+        client: 'S-OIL',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '화공/정유',
+        contract_amount_krw: 2370000000000,
+        backlog_krw: 310000000000,
+        start_date: '2023-03-09',
+        end_date: '2027-03-31',
+        progress_pct: 86.9,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '총사업비 9.26조원 국내 최대 석유화학 사업 — 패키지 1(스팀크래커·TC2C) 주간사(지분 43.94%)'
+      },
+      {
+        id: '2023-HDEC-002',
+        company: '현대건설',
+        is_listed: true,
+        project_name: '사우디 아미랄(Amiral) 석유화학 패키지 1·4',
+        client: 'Saudi Aramco / TotalEnergies',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 6650000000000,
+        backlog_krw: 3920000000000,
+        start_date: '2023-07-01',
+        end_date: '2027-12-31',
+        progress_pct: 41.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '에틸렌 크래커 및 주요 유틸리티 기반시설 EPC'
+      },
+      {
+        id: '2024-HDEC-003',
+        company: '현대건설',
+        is_listed: true,
+        project_group: '사우디 자푸라 가스처리 2단계',
+        project_name: '사우디 자푸라(Jafurah) 가스처리시설 2단계',
+        client: 'Saudi Aramco',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '가스/LNG',
+        contract_amount_krw: 3120000000000,
+        backlog_krw: 1840000000000,
+        start_date: '2024-01-15',
+        end_date: '2027-08-31',
+        progress_pct: 41.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '비전통 가스전 황회수 및 가스처리 설비 확장 (현대엔지니어링 JV)'
+      },
+      {
+        id: '2026-HDEC-004',
+        company: '현대건설',
+        is_listed: true,
+        project_name: '미국 루이지애나 전기로 제철소 플랜트',
+        client: '현대제철 북미법인',
+        country: '미국',
+        is_overseas: true,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 2850000000000,
+        backlog_krw: 2790000000000,
+        start_date: '2026-08-20',
+        end_date: '2029-12-31',
+        progress_pct: 2.1,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '2026년 북미 대형 산업 플랜트 수주 — 친환경 저탄소 전기로 일관제철소 EPC'
+      },
+      {
+        id: '2024-HDEC-005',
+        company: '현대건설',
+        is_listed: true,
+        project_name: '신한울 원전 3·4호기 주설비 공사',
+        client: '한국수력원자력',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '발전/에너지',
+        contract_amount_krw: 1740000000000,
+        backlog_krw: 1410000000000,
+        start_date: '2024-01-01',
+        end_date: '2030-10-31',
+        progress_pct: 19.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: 'APR1400 원자로 건물 및 터빈발전기 주설비 시공 주간사'
+      },
+
+      // === 삼성물산 (상장) ===
+      {
+        id: '2025-SCNT-001',
+        company: '삼성물산',
+        is_listed: true,
+        project_name: '카타르 라스라판 태양광 발전 플랜트 2단계',
+        client: 'QatarEnergy',
+        country: '카타르',
+        is_overseas: true,
+        sector: '발전/에너지',
+        contract_amount_krw: 1950000000000,
+        backlog_krw: 1560000000000,
+        start_date: '2025-09-01',
+        end_date: '2028-06-30',
+        progress_pct: 20.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '대규모 유틸리티급 태양광 발전소 및 변전 연계 설비 EPC'
+      },
+      {
+        id: '2026-SCNT-002',
+        company: '삼성물산',
+        is_listed: true,
+        project_name: '사우디 루마·나이리야 가스복합화력 발전소',
+        client: 'ACWA Power / SEC 컨소시엄',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '발전/에너지',
+        contract_amount_krw: 2280000000000,
+        backlog_krw: 2280000000000,
+        start_date: '2026-12-02',
+        end_date: '2029-11-30',
+        progress_pct: 0.8,
+        status: '신규수주',
+        is_confidential: false,
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-12-02',
+        is_recent_30d: true,
+        summary: '고효율 가스복합화력 발전(CCPP) EPC 신규 수주'
+      },
+      {
+        id: '2024-SCNT-003',
+        company: '삼성물산',
+        is_listed: true,
+        project_name: '기흥·평택 차세대 반도체 Fab 클린룸 플랜트',
+        client: '삼성전자',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 3400000000000,
+        backlog_krw: 1360000000000,
+        start_date: '2024-08-01',
+        end_date: '2027-09-30',
+        progress_pct: 60.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '하이테크 반도체 생산라인 및 가스·케미컬 중앙공급동'
+      },
+
+      // === GS건설 (상장) ===
+      {
+        id: '2024-GSEC-001',
+        company: 'GS건설',
+        is_listed: true,
+        project_group: '사우디 파드힐리 가스 증설',
+        project_name: '사우디 파드힐리 가스 증설 패키지 2 (황회수)',
+        client: 'Saudi Aramco',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '가스/LNG',
+        contract_amount_krw: 1620000000000,
+        backlog_krw: 1080000000000,
+        start_date: '2024-04-05',
+        end_date: '2027-11-30',
+        progress_pct: 33.3,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '황회수처리시설(SRU) 3기 증설 및 연계 설비 EPC (삼성E&A와 패키지 분담)'
+      },
+      {
+        id: '2024-GSEC-002',
+        company: 'GS건설',
+        is_listed: true,
+        project_name: '오만 바르카 해수담수화·수처리 플랜트 증설',
+        client: 'Nama Power and Water',
+        country: '오만',
+        is_overseas: true,
+        sector: '환경/수처리',
+        contract_amount_krw: 780000000000,
+        backlog_krw: 410000000000,
+        start_date: '2024-11-01',
+        end_date: '2027-06-15',
+        progress_pct: 47.4,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '역삼투압(RO) 방식 대규모 해수담수화 플랜트 EPC'
+      },
+      {
+        id: '2025-GSEC-003',
+        company: 'GS건설',
+        is_listed: true,
+        project_name: '포항 이차전지 리사이클링 플랜트 2기',
+        client: '에너지머티리얼즈',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 460000000000,
+        backlog_krw: 115000000000,
+        start_date: '2025-01-10',
+        end_date: '2027-05-20',
+        progress_pct: 75.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '폐배터리 습식제련 및 고순도 황산니켈·코발트 회수 플랜트'
+      },
+
+      // === 대우건설 (상장) ===
+      {
+        id: '2021-DWEC-001',
+        company: '대우건설',
+        is_listed: true,
+        project_name: '나이지리아 LNG Train 7 액화플랜트',
+        client: 'NLNG',
+        country: '나이지리아',
+        is_overseas: true,
+        sector: '가스/LNG',
+        contract_amount_krw: 2150000000000,
+        backlog_krw: 430000000000,
+        start_date: '2021-06-01',
+        end_date: '2027-05-31',
+        progress_pct: 80.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '연산 800만 톤급 LNG 액화 트레인 원청 EPC 참여'
+      },
+      {
+        id: '2025-DWEC-002',
+        company: '대우건설',
+        is_listed: true,
+        project_name: '투르크메니스탄 미네랄 비료 플랜트',
+        client: 'Turkmenhimiya',
+        country: '투르크메니스탄',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 1080000000000,
+        backlog_krw: 970000000000,
+        start_date: '2025-10-01',
+        end_date: '2029-03-31',
+        progress_pct: 10.2,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '인산비료 및 황산 생산 콤플렉스 턴키 EPC'
+      },
+      {
+        id: '2023-DWEC-003',
+        company: '대우건설',
+        is_listed: true,
+        project_name: '이라크 바스라 정유·알포 해수처리 인프라',
+        client: '이라크 석유부 / 항만청',
+        country: '이라크',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 1320000000000,
+        backlog_krw: 540000000000,
+        start_date: '2023-06-01',
+        end_date: '2027-12-31',
+        progress_pct: 59.1,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '바스라 지역 정유 연계 설비 및 알포 인프라 패키지'
+      },
+      {
+        id: '2026-DWEC-004',
+        company: '대우건설',
+        is_listed: true,
+        project_name: '국내 천연가스 복합화력 발전소 주기기 설치',
+        client: '한국중부발전',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '발전/에너지',
+        contract_amount_krw: 640000000000,
+        backlog_krw: 640000000000,
+        start_date: '2026-12-12',
+        end_date: '2029-06-30',
+        progress_pct: 0.5,
+        status: '신규수주',
+        is_confidential: false,
+        source_type: 'OCIS/G2B',
+        source_url: 'https://www.g2b.go.kr',
+        as_of_date: '2026-12-12',
+        is_recent_30d: true,
+        summary: '노후 석탄화력 대체 LNG 복합화력 발전소 건설 (나라장터 낙찰)'
+      },
+
+      // === DL이앤씨 (상장) ===
+      {
+        id: '2023-DLEC-001',
+        company: 'DL이앤씨',
+        is_listed: true,
+        project_group: '울산 샤힌 프로젝트',
+        project_name: '울산 샤힌(Shaheen) 프로젝트 패키지 1 (지분 25.97%)',
+        client: 'S-OIL',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '화공/정유',
+        contract_amount_krw: 1500000000000,
+        backlog_krw: 225000000000,
+        start_date: '2023-03-09',
+        end_date: '2027-03-31',
+        progress_pct: 85.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-11-30',
+        is_recent_30d: false,
+        summary: '2023년 3월 현대건설 컨소시엄 패키지 1 지분 25.97%(당초 1.4조원) 승계 참여 — 계약금액 증액(988억) 및 공기 연장 반영'
+      },
+      {
+        id: '2024-DLEC-002',
+        company: 'DL이앤씨',
+        is_listed: true,
+        project_name: '사우디 마덴(Ma\'aden) 암모니아 3단계 플랜트',
+        client: 'Ma\'aden',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 1540000000000,
+        backlog_krw: 910000000000,
+        start_date: '2024-09-01',
+        end_date: '2028-02-29',
+        progress_pct: 40.9,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '블루 암모니아 생산 및 탄소포집 연계 화공 플랜트'
+      },
+      {
+        id: '2025-DLEC-003',
+        company: 'DL이앤씨',
+        is_listed: true,
+        project_name: '미국 골든트라이앵글 폴리머(GTPP) 석유화학',
+        client: '발주처 유보 (NDA)',
+        country: '미국',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 1290000000000,
+        backlog_krw: 690000000000,
+        start_date: '2023-08-01',
+        end_date: '2027-09-30',
+        progress_pct: 46.5,
+        status: '진행중',
+        is_confidential: true,
+        confidential_until: '2027-03-31',
+        source_type: 'DART_수시',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '미국 텍사스 고밀도 폴리에틸렌(HDPE) 석유화학 플랜트 (일부 NDA 유보)'
+      },
+
+      // === 현대엔지니어링 (비상장) ===
+      {
+        id: '2023-HEC-001',
+        company: '현대엔지니어링',
+        is_listed: false,
+        project_group: '울산 샤힌 프로젝트',
+        project_name: '울산 샤힌(Shaheen) 프로젝트 패키지 1·2 (컨소시엄)',
+        client: 'S-OIL',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '화공/정유',
+        contract_amount_krw: 2750000000000,
+        backlog_krw: 385000000000,
+        start_date: '2023-03-09',
+        end_date: '2027-03-31',
+        progress_pct: 86.0,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '패키지 1(스팀크래커 지분 참여) + 패키지 2(HDPE/LLDPE 폴리머 설비, 롯데건설 공동수행)'
+      },
+      {
+        id: '2024-HEC-002',
+        company: '현대엔지니어링',
+        is_listed: false,
+        project_group: '사우디 자푸라 가스처리 2단계',
+        project_name: '사우디 자푸라 2단계 유틸리티·황회수 (JV 지분)',
+        client: 'Saudi Aramco',
+        country: '사우디아라비아',
+        is_overseas: true,
+        sector: '가스/LNG',
+        contract_amount_krw: 2780000000000,
+        backlog_krw: 1680000000000,
+        start_date: '2024-01-15',
+        end_date: '2027-08-31',
+        progress_pct: 39.6,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '비상장사 정기보고서 수주상황 기준 현대엔지니어링 수행분 (현대건설 JV)'
+      },
+      {
+        id: '2024-HEC-003',
+        company: '현대엔지니어링',
+        is_listed: false,
+        project_name: '미국 조지아 EV 배터리 합작공장 유틸리티 플랜트',
+        client: '현대차그룹-LG에너지솔루션 JV',
+        country: '미국',
+        is_overseas: true,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 1350000000000,
+        backlog_krw: 420000000000,
+        start_date: '2024-05-01',
+        end_date: '2027-06-10',
+        progress_pct: 68.9,
+        status: '진행중',
+        is_confidential: false,
+        source_type: '뉴스/RSS',
+        source_url: 'https://news.google.com',
+        as_of_date: '2026-11-18',
+        is_recent_30d: false,
+        summary: '비상장사 보도자료·뉴스 RSS 기반 정형화 수집'
+      },
+
+      // === SK에코플랜트 (비상장) ===
+      {
+        id: '2025-SKEP-001',
+        company: 'SK에코플랜트',
+        is_listed: false,
+        project_name: '용인 반도체 클러스터 공업용수·폐수 통합처리 및 Fab 인프라',
+        client: 'SK하이닉스',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '환경/수처리',
+        contract_amount_krw: 1890000000000,
+        backlog_krw: 1320000000000,
+        start_date: '2025-02-01',
+        end_date: '2028-10-31',
+        progress_pct: 30.2,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '반도체 클러스터 초순수·재이용수 및 통합 수처리 인프라'
+      },
+      {
+        id: '2026-SKEP-002',
+        company: 'SK에코플랜트',
+        is_listed: false,
+        project_name: '미국 텍사스 AI 데이터센터용 SOFC 연료전지 발전',
+        client: '발주처 유보 (NDA)',
+        country: '미국',
+        is_overseas: true,
+        sector: '발전/에너지',
+        contract_amount_krw: 720000000000,
+        backlog_krw: 720000000000,
+        start_date: '2026-12-05',
+        end_date: '2028-12-31',
+        progress_pct: 1.0,
+        status: '신규수주',
+        is_confidential: true,
+        confidential_until: '2027-09-30',
+        source_type: '뉴스/RSS',
+        source_url: 'https://news.google.com',
+        as_of_date: '2026-12-05',
+        is_recent_30d: true,
+        summary: '비상장사 수시 수주 보완(RSS): 고체산화물 연료전지(SOFC) 분산전원 EPC'
+      },
+
+      // === 포스코이앤씨 (비상장) ===
+      {
+        id: '2024-PECI-001',
+        company: '포스코이앤씨',
+        is_listed: false,
+        project_name: '광양 LNG 터미널 2단계 저장탱크 증설',
+        client: '포스코인터내셔널',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '가스/LNG',
+        contract_amount_krw: 1120000000000,
+        backlog_krw: 580000000000,
+        start_date: '2024-03-15',
+        end_date: '2027-10-31',
+        progress_pct: 48.2,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '20만 kl급 고망간강 LNG 저장탱크 및 기화송출 설비'
+      },
+      {
+        id: '2023-PECI-002',
+        company: '포스코이앤씨',
+        is_listed: false,
+        project_name: '파나마 가툰(Gatun) 가스복합화력 발전소',
+        client: 'Generadora Gatun',
+        country: '파나마',
+        is_overseas: true,
+        sector: '발전/에너지',
+        contract_amount_krw: 840000000000,
+        backlog_krw: 140000000000,
+        start_date: '2023-01-10',
+        end_date: '2027-03-15',
+        progress_pct: 83.3,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '670MW급 천연가스 복합화력 발전소 EPC (시운전 단계)'
+      },
+      {
+        id: '2025-PECI-003',
+        company: '포스코이앤씨',
+        is_listed: false,
+        project_name: '광양·포항 이차전지 양극재·수산화리튬 소재 플랜트',
+        client: '포스코퓨처엠 / 포스코필바라리튬',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '산업/반도체·배터리',
+        contract_amount_krw: 920000000000,
+        backlog_krw: 390000000000,
+        start_date: '2025-01-20',
+        end_date: '2027-12-31',
+        progress_pct: 57.6,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '이차전지 핵심 소재(리튬·전구체·양극재) 생산 공정 플랜트'
+      },
+
+      // === 롯데건설 (비상장) ===
+      {
+        id: '2023-LOTT-001',
+        company: '롯데건설',
+        is_listed: false,
+        project_group: '울산 샤힌 프로젝트',
+        project_name: '울산 샤힌(Shaheen) 프로젝트 패키지 2(폴리머)·패키지 3(저장탱크)',
+        client: 'S-OIL',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '화공/정유',
+        contract_amount_krw: 1380000000000,
+        backlog_krw: 205000000000,
+        start_date: '2023-03-09',
+        end_date: '2027-03-31',
+        progress_pct: 85.1,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '패키지 2(HDPE/LLDPE 폴리머 설비, 현대엔지니어링 공동) 및 패키지 3(원료·제품 저장탱크 단독) 수행'
+      },
+      {
+        id: '2022-LOTT-002',
+        company: '롯데건설',
+        is_listed: false,
+        project_name: '인도네시아 라인(LINE) 석유화학 NCC 플랜트',
+        client: 'PT Lotte Chemical Indonesia',
+        country: '인도네시아',
+        is_overseas: true,
+        sector: '화공/정유',
+        contract_amount_krw: 1680000000000,
+        backlog_krw: 290000000000,
+        start_date: '2022-07-01',
+        end_date: '2027-04-20',
+        progress_pct: 82.7,
+        status: '진행중',
+        is_confidential: false,
+        source_type: 'DART_정기',
+        source_url: 'https://dart.fss.or.kr/dsab007/main.do',
+        as_of_date: '2026-09-30',
+        is_recent_30d: false,
+        summary: '나프타분해시설(NCC) 및 폴리프로필렌 다운스트림 EPC'
+      },
+      {
+        id: '2026-LOTT-003',
+        company: '롯데건설',
+        is_listed: false,
+        project_name: '수도권 광역 자원회수(소각) 친환경 플랜트 현대화',
+        client: '지자체 컨소시엄',
+        country: '대한민국',
+        is_overseas: false,
+        sector: '환경/수처리',
+        contract_amount_krw: 510000000000,
+        backlog_krw: 510000000000,
+        start_date: '2026-11-28',
+        end_date: '2029-10-31',
+        progress_pct: 2.0,
+        status: '신규수주',
+        is_confidential: false,
+        source_type: '뉴스/RSS',
+        source_url: 'https://news.google.com',
+        as_of_date: '2026-11-28',
+        is_recent_30d: true,
+        summary: '폐자원 열병합 에너지화 및 배기가스 고도정화 플랜트'
+      }
+    ];
+
+    // App State
+    let allProjects = structuredClone(SAMPLE_PROJECTS);
+    let isCustomDataset = false;
+    let state = {
+      search: '',
+      listing: 'all',
+      region: 'all',
+      sector: 'all',
+      status: 'all',
+      selectedCompanies: new Set(), // empty means all
+      barMetric: 'backlog_krw', // or 'contract_amount_krw'
+      ganttSort: 'nearing',
+      tableSortKey: 'backlog_krw',
+      tableSortDir: 'desc',
+      selectedProjectId: null,
+    };
+
+    // Helpers
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatKrwShort(val) {
+      if (val == null || isNaN(val)) return '-';
+      const abs = Math.abs(val);
+      if (abs >= 1e12) {
+        return `${(val / 1e12).toFixed(2)}조원`;
+      }
+      if (abs >= 1e8) {
+        return `${Math.round(val / 1e8).toLocaleString('ko-KR')}억원`;
+      }
+      return `${val.toLocaleString('ko-KR')}원`;
+    }
+
+    function formatKrwTrillion(val) {
+      if (val == null || isNaN(val)) return '-';
+      return `${(val / 1e12).toFixed(2)}조원`;
+    }
+
+    function daysUntil(dateStr) {
+      const d = new Date(dateStr + 'T00:00:00');
+      if (isNaN(d.getTime())) return Infinity;
+      return Math.ceil((d - REFERENCE_DATE) / (1000 * 60 * 60 * 24));
+    }
+
+    function isNearingCompletion(p) {
+      const days = daysUntil(p.end_date);
+      return days >= 0 && days <= NEARING_DAYS;
+    }
+
+    function isRecentOrder(p) {
+      if (typeof p.is_recent_30d === 'boolean') return p.is_recent_30d;
+      if (p.status === '신규수주') return true;
+      const d = new Date((p.start_date || p.as_of_date) + 'T00:00:00');
+      if (isNaN(d.getTime())) return false;
+      const diff = (REFERENCE_DATE - d) / (1000 * 60 * 60 * 24);
+      return diff >= 0 && diff <= 30;
+    }
+
+    function isOfficialConfirmed(p) {
+      const src = String(p.source_type || '');
+      return src.startsWith('DART') || src.includes('G2B') || src.includes('OCIS');
+    }
+
+    function getSourceConfidenceBadge(p) {
+      const src = String(p.source_type || '');
+      if (src.startsWith('DART')) {
+        return `<span class="px-1.5 py-0.5 rounded text-xs soft-badge-success" title="${escapeHtml(src)}">DART 확정</span>`;
+      }
+      if (src.includes('G2B') || src.includes('OCIS')) {
+        return `<span class="px-1.5 py-0.5 rounded text-xs soft-badge-primary" title="${escapeHtml(src)}">공공 확정</span>`;
+      }
+      return `<span class="px-1.5 py-0.5 rounded text-xs soft-badge-warning" title="DART 정기보고서 공시 전 속보 추정치">언론 추정</span>`;
+    }
+
+    function getFilteredProjects() {
+      const q = state.search.trim().toLowerCase();
+      return allProjects.filter(p => {
+        if (state.listing === 'listed' && !p.is_listed) return false;
+        if (state.listing === 'unlisted' && p.is_listed) return false;
+        if (state.region === 'overseas' && !p.is_overseas) return false;
+        if (state.region === 'domestic' && p.is_overseas) return false;
+        if (state.sector !== 'all' && p.sector !== state.sector) return false;
+        if (state.status === '확정공시' && !isOfficialConfirmed(p)) return false;
+        if (state.status === '언론추정' && isOfficialConfirmed(p)) return false;
+        if (state.status === '진행중' && p.status !== '진행중') return false;
+        if (state.status === '신규수주' && !isRecentOrder(p)) return false;
+        if (state.status === '준공임박' && !isNearingCompletion(p)) return false;
+        if (state.status === '유보' && !p.is_confidential) return false;
+        if (state.selectedCompanies.size > 0 && !state.selectedCompanies.has(p.company)) return false;
+        if (q) {
+          const hay = `${p.company} ${p.project_name} ${p.client} ${p.country} ${p.sector} ${p.source_type}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+    }
+
+    function updateMobileFilterBadge() {
+      let count = 0;
+      if (state.listing !== 'all') count++;
+      if (state.region !== 'all') count++;
+      if (state.sector !== 'all') count++;
+      if (state.status !== 'all') count++;
+      if (state.selectedCompanies.size > 0) count++;
+      const badge = document.getElementById('activeFilterCountBadge');
+      if (count > 0) {
+        badge.textContent = String(count);
+        badge.classList.remove('hidden');
+      } else {
+        badge.classList.add('hidden');
+      }
+    }
+
+    // Render Company Multi-select Chips
+    function renderCompanyChips() {
+      const container = document.getElementById('companyChips');
+      const companiesInData = [...new Set([...COMPANIES.map(c => c.name), ...allProjects.map(p => p.company)])];
+      const listedMap = new Map(COMPANIES.map(c => [c.name, c.is_listed]));
+      allProjects.forEach(p => {
+        if (!listedMap.has(p.company)) listedMap.set(p.company, !!p.is_listed);
+      });
+
+      const isAll = state.selectedCompanies.size === 0;
+      let html = `
+        <button type="button" data-company="__all__"
+          class="px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${isAll ? 'chip-active' : 'chip-inactive'}">
+          전체
+        </button>
+      `;
+
+      companiesInData.forEach(name => {
+        const active = state.selectedCompanies.has(name);
+        const listed = listedMap.get(name);
+        html += `
+          <button type="button" data-company="${escapeHtml(name)}"
+            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${active ? 'chip-active' : 'chip-inactive'}">
+            <span>${escapeHtml(name)}</span>
+            <span class="opacity-70 text-xs">${listed ? '상장' : '비상장'}</span>
+          </button>
+        `;
+      });
+
+      container.innerHTML = html;
+      const hint = document.getElementById('selectedCompaniesHint');
+      hint.textContent = isAll ? '전체 선택됨' : `${state.selectedCompanies.size}개사 선택됨`;
+
+      container.querySelectorAll('button').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const comp = btn.dataset.company;
+          if (comp === '__all__') {
+            state.selectedCompanies.clear();
+          } else {
+            if (state.selectedCompanies.has(comp)) {
+              state.selectedCompanies.delete(comp);
+            } else {
+              state.selectedCompanies.add(comp);
+            }
+          }
+          renderAll();
+        });
+      });
+    }
+
+    // Render KPI Cards
+    function renderKPIs(list) {
+      const totalBacklog = list.reduce((acc, p) => acc + (Number(p.backlog_krw) || 0), 0);
+      const totalContract = list.reduce((acc, p) => acc + (Number(p.contract_amount_krw) || 0), 0);
+      const backlogRatio = totalContract > 0 ? (totalBacklog / totalContract) * 100 : 0;
+
+      const listedCount = list.filter(p => p.is_listed).length;
+      const unlistedCount = list.length - listedCount;
+      const nearingCount = list.filter(isNearingCompletion).length;
+
+      const recentList = list.filter(isRecentOrder);
+      const recentAmount = recentList.reduce((acc, p) => acc + (Number(p.contract_amount_krw) || 0), 0);
+      const confCount = list.filter(p => p.is_confidential).length;
+
+      const overseasList = list.filter(p => p.is_overseas);
+      const overseasBacklog = overseasList.reduce((acc, p) => acc + (Number(p.backlog_krw) || 0), 0);
+      const overseasPct = totalBacklog > 0 ? (overseasBacklog / totalBacklog) * 100 : 0;
+
+      document.getElementById('kpiTotalBacklog').textContent = formatKrwTrillion(totalBacklog);
+      document.getElementById('kpiTotalContract').textContent = `총 계약금액 ${formatKrwTrillion(totalContract)}`;
+      document.getElementById('kpiBacklogRatio').textContent = `잔고율 ${backlogRatio.toFixed(1)}%`;
+
+      document.getElementById('kpiProjectCount').textContent = `${list.length}건`;
+      document.getElementById('kpiListingSplit').textContent = `상장 ${listedCount}건 · 비상장 ${unlistedCount}건`;
+      document.getElementById('kpiNearingCount').textContent = `준공임박 ${nearingCount}건`;
+
+      document.getElementById('kpiRecentAmount').textContent = formatKrwShort(recentAmount);
+      document.getElementById('kpiRecentCount').textContent = `${recentList.length}건`;
+      document.getElementById('kpiConfidentialNote').textContent = `공시 유보(비공개) ${confCount}건 포함`;
+
+      document.getElementById('kpiOverseasShare').textContent = `${overseasPct.toFixed(1)}%`;
+      document.getElementById('kpiOverseasCount').textContent = `해외 ${overseasList.length}건 · 국내 ${list.length - overseasList.length}건`;
+      document.getElementById('kpiOverseasBar').style.width = `${overseasPct.toFixed(1)}%`;
+      document.getElementById('kpiDomesticBar').style.width = `${(100 - overseasPct).toFixed(1)}%`;
+    }
+
+    // Render Sector Legend
+    function renderLegend() {
+      const legend = document.getElementById('sectorLegend');
+      legend.innerHTML = SECTORS.map(s => `
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-2.5 h-2.5 rounded-sm inline-block" style="background-color: var(${s.colorVar})"></span>
+          <span>${escapeHtml(s.key)}</span>
+        </span>
+      `).join('');
+    }
+
+    // Render Stacked Bar Chart (SVG)
+    function renderStackedBarChart(list) {
+      const container = document.getElementById('stackedBarContainer');
+      const tooltip = document.getElementById('barTooltip');
+      const metric = state.barMetric;
+
+      // Aggregate by company -> sector
+      const byCompany = new Map();
+      list.forEach(p => {
+        if (!byCompany.has(p.company)) {
+          byCompany.set(p.company, {
+            company: p.company,
+            is_listed: p.is_listed,
+            total: 0,
+            sectors: Object.fromEntries(SECTORS.map(s => [s.key, 0])),
+          });
+        }
+        const entry = byCompany.get(p.company);
+        const val = Number(p[metric]) || 0;
+        entry.total += val;
+        const sec = SECTOR_COLOR_MAP[p.sector] ? p.sector : '화공/정유';
+        entry.sectors[sec] = (entry.sectors[sec] || 0) + val;
+      });
+
+      const rows = [...byCompany.values()].sort((a, b) => b.total - a.total);
+      if (rows.length === 0) {
+        container.innerHTML = `<div class="h-[260px] flex items-center justify-center text-xs text-[var(--muted-foreground)]">표시할 데이터가 없습니다</div>`;
+        return;
+      }
+
+      const maxVal = Math.max(...rows.map(r => r.total), 1);
+      const labelW = 104;
+      const rightPad = 76;
+      const barAreaW = 340;
+      const svgW = labelW + barAreaW + rightPad;
+      const rowH = 30;
+      const topPad = 8;
+      const bottomPad = 24;
+      const svgH = topPad + rows.length * rowH + bottomPad;
+
+      // Grid ticks (4 steps)
+      const ticks = [0, 0.25, 0.5, 0.75, 1];
+      let gridSvg = '';
+      ticks.forEach(t => {
+        const x = labelW + t * barAreaW;
+        const v = maxVal * t;
+        const label = v === 0 ? '0' : `${(v / 1e12).toFixed(1)}조`;
+        gridSvg += `
+          <line x1="${x}" y1="${topPad}" x2="${x}" y2="${svgH - bottomPad}" stroke="var(--border)" stroke-dasharray="3,3" stroke-width="1" />
+          <text x="${x}" y="${svgH - 6}" text-anchor="middle" fill="var(--muted-foreground)" font-size="12">${label}</text>
+        `;
+      });
+
+      let barsSvg = '';
+      rows.forEach((row, idx) => {
+        const y = topPad + idx * rowH;
+        const barY = y + 5;
+        const barH = 18;
+        let xCursor = labelW;
+
+        let segs = '';
+        SECTORS.forEach(sec => {
+          const val = row.sectors[sec.key] || 0;
+          if (val <= 0) return;
+          const w = (val / maxVal) * barAreaW;
+          segs += `
+            <rect
+              x="${xCursor.toFixed(1)}" y="${barY}" width="${Math.max(w, 2).toFixed(1)}" height="${barH}"
+              rx="2" fill="var(${sec.colorVar})"
+              class="cursor-pointer transition-opacity hover:opacity-85"
+              data-company="${escapeHtml(row.company)}"
+              data-sector="${escapeHtml(sec.key)}"
+              data-val="${val}"
+              data-total="${row.total}"
+            />
+          `;
+          xCursor += w;
+        });
+
+        const totalLabel = formatKrwShort(row.total);
+        barsSvg += `
+          <g class="company-bar-row" data-company="${escapeHtml(row.company)}">
+            <text x="${labelW - 8}" y="${barY + 13}" text-anchor="end" fill="var(--foreground)" font-size="12" font-weight="500" class="cursor-pointer">${escapeHtml(row.company)}</text>
+            ${segs}
+            <text x="${xCursor + 6}" y="${barY + 13}" text-anchor="start" fill="var(--muted-foreground)" font-size="12" class="tabular-nums">${totalLabel}</text>
+          </g>
+        `;
+      });
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${svgW} ${svgH}" class="w-full min-w-[480px] h-auto select-none" role="img" aria-label="건설사별 수주 규모 및 공종 비중 차트">
+          ${gridSvg}
+          ${barsSvg}
+        </svg>
+      `;
+
+      // Interactions: tooltip & click-to-filter
+      const parentRect = () => container.parentElement.getBoundingClientRect();
+      container.querySelectorAll('rect[data-company]').forEach(rect => {
+        rect.addEventListener('mouseenter', (e) => {
+          const comp = rect.dataset.company;
+          const sec = rect.dataset.sector;
+          const val = Number(rect.dataset.val);
+          const tot = Number(rect.dataset.total);
+          const pct = tot > 0 ? ((val / tot) * 100).toFixed(1) : '0.0';
+          tooltip.innerHTML = `
+            <div class="font-semibold text-[var(--foreground)]">${escapeHtml(comp)}</div>
+            <div class="text-[var(--muted-foreground)] mt-0.5">${escapeHtml(sec)}: <span class="font-medium text-[var(--foreground)] tabular-nums">${formatKrwShort(val)}</span> (${pct}%)</div>
+            <div class="text-[var(--muted-foreground)]">합계: <span class="tabular-nums">${formatKrwShort(tot)}</span></div>
+          `;
+          tooltip.style.opacity = '1';
+        });
+        rect.addEventListener('mousemove', (e) => {
+          const pr = parentRect();
+          const left = Math.min(e.clientX - pr.left + 12, pr.width - 210);
+          const top = Math.max(e.clientY - pr.top - 58, 8);
+          tooltip.style.left = `${left}px`;
+          tooltip.style.top = `${top}px`;
+        });
+        rect.addEventListener('mouseleave', () => {
+          tooltip.style.opacity = '0';
+        });
+      });
+
+      container.querySelectorAll('.company-bar-row').forEach(g => {
+        g.addEventListener('click', () => {
+          const comp = g.dataset.company;
+          if (state.selectedCompanies.size === 1 && state.selectedCompanies.has(comp)) {
+            state.selectedCompanies.clear();
+          } else {
+            state.selectedCompanies = new Set([comp]);
+          }
+          renderAll();
+        });
+      });
+    }
+
+    // Render Gantt Timeline
+    function renderGantt(list) {
+      const container = document.getElementById('ganttContainer');
+      if (list.length === 0) {
+        container.innerHTML = `<div class="h-[260px] flex items-center justify-center text-xs text-[var(--muted-foreground)]">표시할 프로젝트가 없습니다</div>`;
+        return;
+      }
+
+      const sorted = [...list].sort((a, b) => {
+        if (state.ganttSort === 'nearing') {
+          return new Date(a.end_date) - new Date(b.end_date);
+        }
+        if (state.ganttSort === 'backlog') {
+          return (b.backlog_krw || 0) - (a.backlog_krw || 0);
+        }
+        return new Date(a.start_date) - new Date(b.start_date);
+      });
+
+      const minYear = 2022;
+      const maxYear = 2030;
+      const minTime = new Date(`${minYear}-01-01T00:00:00`).getTime();
+      const maxTime = new Date(`${maxYear}-12-31T00:00:00`).getTime();
+      const span = maxTime - minTime;
+
+      const toPct = (dateStr) => {
+        const t = new Date(dateStr + 'T00:00:00').getTime();
+        if (isNaN(t)) return 0;
+        return Math.max(0, Math.min(100, ((t - minTime) / span) * 100));
+      };
+
+      const todayPct = toPct('2026-12-23');
+      const years = [];
+      for (let y = minYear; y <= maxYear; y++) years.push(y);
+
+      const headerHtml = `
+        <div class="sticky top-0 z-10 bg-[var(--card)] pb-2 border-b border-[var(--border)] flex items-center min-w-[520px]">
+          <div class="w-[175px] shrink-0 text-xs font-medium text-[var(--muted-foreground)] pr-2">프로젝트 (건설사)</div>
+          <div class="flex-1 relative h-5">
+            ${years.map((y, i) => {
+              const left = (i / years.length) * 100;
+              return `<span class="absolute top-0 text-xs text-[var(--muted-foreground)] tabular-nums" style="left:${left.toFixed(1)}%">${y}</span>`;
+            }).join('')}
+          </div>
+        </div>
+      `;
+
+      const rowsHtml = sorted.map(p => {
+        const left = toPct(p.start_date);
+        const right = toPct(p.end_date);
+        const width = Math.max(right - left, 2.5);
+        const nearing = isNearingCompletion(p);
+        const colorVar = SECTOR_COLOR_MAP[p.sector] || '--chart-1';
+        const progress = Math.max(0, Math.min(100, Number(p.progress_pct) || 0));
+        const remDays = daysUntil(p.end_date);
+        const remMonths = Math.max(0, Math.round(remDays / 30));
+
+        return `
+          <button type="button" data-project-id="${escapeHtml(p.id)}"
+            class="w-full text-left flex items-center py-2 border-b border-[var(--border)] row-hover transition-colors min-w-[520px] group">
+            <div class="w-[175px] shrink-0 pr-2 min-w-0">
+              <div class="flex items-center gap-1">
+                ${nearing ? `<span class="w-2 h-2 rounded-full shrink-0" style="background-color: var(--warning)" title="준공임박"></span>` : ''}
+                <span class="text-xs font-medium text-[var(--foreground)] truncate">${escapeHtml(p.project_name)}</span>
+              </div>
+              <div class="text-xs text-[var(--muted-foreground)] truncate">
+                ${escapeHtml(p.company)} · ${p.end_date.slice(0, 7)}${nearing ? ` (D-${remDays}일)` : ''}
+              </div>
+            </div>
+            <div class="flex-1 relative h-6 flex items-center">
+              <!-- Today line -->
+              <div class="absolute top-0 bottom-0 w-px z-10 pointer-events-none" style="left:${todayPct.toFixed(2)}%; background-color: var(--error); opacity: 0.65;"></div>
+              <!-- Duration bar -->
+              <div
+                class="relative h-4 rounded-sm overflow-hidden"
+                style="margin-left:${left.toFixed(2)}%; width:${width.toFixed(2)}%; background-color: color-mix(in srgb, var(${colorVar}) 24%, transparent); border: 1px solid ${nearing ? 'var(--warning)' : `var(${colorVar})`};"
+                title="${escapeHtml(p.project_name)} (${p.start_date} ~ ${p.end_date}, 진행률 ${progress}%)"
+              >
+                <div class="h-full" style="width:${progress}%; background-color: var(${colorVar});"></div>
+              </div>
+              ${nearing ? `<span class="ml-1.5 text-xs font-medium shrink-0" style="color: var(--warning)">${remMonths}개월</span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      container.innerHTML = headerHtml + `<div>${rowsHtml}</div>`;
+      container.querySelectorAll('button[data-project-id]').forEach(btn => {
+        btn.addEventListener('click', () => openDrawer(btn.dataset.projectId));
+      });
+    }
+
+    // Render Table
+    function renderTable(list) {
+      const tbody = document.getElementById('projectTableBody');
+      const empty = document.getElementById('emptyTableState');
+      document.getElementById('tableCountBadge').textContent = `${list.length}건`;
+
+      // Sort indicators
+      document.querySelectorAll('th[data-sort]').forEach(th => {
+        const ind = th.querySelector('.sort-ind');
+        if (th.dataset.sort === state.tableSortKey) {
+          ind.textContent = state.tableSortDir === 'asc' ? '▲' : '▼';
+        } else {
+          ind.textContent = '';
+        }
+      });
+
+      if (list.length === 0) {
+        tbody.innerHTML = '';
+        empty.classList.remove('hidden');
+        return;
+      }
+      empty.classList.add('hidden');
+
+      const sorted = [...list].sort((a, b) => {
+        const k = state.tableSortKey;
+        let av = a[k];
+        let bv = b[k];
+        if (typeof av === 'number' && typeof bv === 'number') {
+          return state.tableSortDir === 'asc' ? av - bv : bv - av;
+        }
+        av = String(av ?? '');
+        bv = String(bv ?? '');
+        return state.tableSortDir === 'asc' ? av.localeCompare(bv, 'ko') : bv.localeCompare(av, 'ko');
+      });
+
+      tbody.innerHTML = sorted.map(p => {
+        const nearing = isNearingCompletion(p);
+        const recent = isRecentOrder(p);
+        const colorVar = SECTOR_COLOR_MAP[p.sector] || '--chart-1';
+        const progress = Math.max(0, Math.min(100, Number(p.progress_pct) || 0));
+
+        let statusBadge = `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-primary">진행중</span>`;
+        if (recent) {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-success">신규수주</span>`;
+        } else if (nearing) {
+          statusBadge = `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-warning">준공임박</span>`;
+        }
+
+        const confBadge = p.is_confidential
+          ? `<span class="px-1.5 py-0.5 rounded text-xs soft-badge-error">유보</span>`
+          : '';
+
+        return `
+          <tr data-project-id="${escapeHtml(p.id)}" class="row-hover cursor-pointer transition-colors">
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="font-semibold text-[var(--foreground)]">${escapeHtml(p.company)}</div>
+              <div class="text-xs text-[var(--muted-foreground)]">${p.is_listed ? '상장' : '비상장'}</div>
+            </td>
+            <td class="py-2.5 px-3 max-w-[270px]">
+              <div class="font-medium text-[var(--foreground)] truncate" title="${escapeHtml(p.project_name)}">${escapeHtml(p.project_name)}</div>
+              <div class="text-xs text-[var(--muted-foreground)] flex items-center gap-1.5 mt-0.5">
+                <span>${p.is_overseas ? '해외' : '국내'}</span>
+                <span>·</span>
+                <span>${escapeHtml(p.country)}</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <span class="inline-flex items-center gap-1.5 text-xs text-[var(--foreground)]">
+                <span class="w-2 h-2 rounded-sm shrink-0" style="background-color: var(${colorVar})"></span>
+                ${escapeHtml(p.sector)}
+              </span>
+            </td>
+            <td class="py-2.5 px-3 max-w-[160px]">
+              <div class="flex items-center gap-1.5">
+                <span class="truncate text-[var(--foreground)]" title="${escapeHtml(p.client)}">${escapeHtml(p.client)}</span>
+                ${confBadge}
+              </div>
+            </td>
+            <td class="py-2.5 px-3 text-right whitespace-nowrap tabular-nums font-medium text-[var(--foreground)]">
+              ${formatKrwShort(p.contract_amount_krw)}
+            </td>
+            <td class="py-2.5 px-3 text-right whitespace-nowrap tabular-nums font-semibold text-[var(--foreground)]">
+              ${formatKrwShort(p.backlog_krw)}
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="flex items-center gap-2">
+                <div class="w-14 h-1.5 rounded-full bg-[var(--border)] overflow-hidden">
+                  <div class="h-full rounded-full" style="width:${progress}%; background-color: var(${colorVar})"></div>
+                </div>
+                <span class="tabular-nums text-xs text-[var(--muted-foreground)]">${progress.toFixed(1)}%</span>
+              </div>
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap tabular-nums text-[var(--muted-foreground)]">
+              ${escapeHtml(p.start_date.slice(0, 7))} ~ ${escapeHtml(p.end_date.slice(0, 7))}
+            </td>
+            <td class="py-2.5 px-3 whitespace-nowrap">
+              <div class="flex items-center gap-1.5">
+                ${statusBadge}
+                ${getSourceConfidenceBadge(p)}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join('');
+
+      tbody.querySelectorAll('tr[data-project-id]').forEach(tr => {
+        tr.addEventListener('click', () => openDrawer(tr.dataset.projectId));
+      });
+    }
+
+    // Drawer
+    function openDrawer(projectId) {
+      const p = allProjects.find(item => item.id === projectId);
+      if (!p) return;
+      state.selectedProjectId = projectId;
+
+      const nearing = isNearingCompletion(p);
+      const recent = isRecentOrder(p);
+      const executed = Math.max(0, (p.contract_amount_krw || 0) - (p.backlog_krw || 0));
+      const remDays = daysUntil(p.end_date);
+      const colorVar = SECTOR_COLOR_MAP[p.sector] || '--chart-1';
+      const isOfficial = isOfficialConfirmed(p);
+
+      const badges = [
+        `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-muted">${escapeHtml(p.company)} (${p.is_listed ? '상장' : '비상장'})</span>`,
+        `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-primary">${escapeHtml(p.sector)}</span>`,
+        getSourceConfidenceBadge(p),
+        recent ? `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-success">신규수주</span>` : '',
+        nearing ? `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-warning">준공임박 · D-${remDays}일</span>` : '',
+        p.is_confidential ? `<span class="px-2 py-0.5 rounded-full text-xs soft-badge-error">공시 유보(NDA)</span>` : '',
+      ].filter(Boolean).join('');
+
+      document.getElementById('drawerBadges').innerHTML = badges;
+      document.getElementById('drawerTitle').textContent = p.project_name;
+      document.getElementById('drawerSubtitle').textContent = `${p.is_overseas ? '해외' : '국내'} · ${p.country} · ID ${p.id}`;
+
+      const confBox = p.is_confidential ? `
+        <div class="rounded-lg p-3 soft-badge-error space-y-1">
+          <div class="font-semibold">비밀유지계약(NDA) 공시 유보 적용</div>
+          <div>발주처 요청에 따라 일부 계약 정보가 비공개 처리되었습니다.${p.confidential_until ? ` (유보 해제 예정일: ${escapeHtml(p.confidential_until)})` : ''}</div>
+        </div>
+      ` : '';
+
+      const pressNoticeBox = !isOfficial ? `
+        <div class="rounded-lg p-3 soft-badge-warning space-y-1">
+          <div class="font-semibold">언론 보도 기반 추정치 (미확정)</div>
+          <div>비상장사 수시 수주 보완용 속보 데이터입니다. 환율·지분율·옵션 포함 여부에 따라 실제 계약액과 차이가 있을 수 있으며, 다음 분기 DART 정기보고서 공시 시 확정 금액으로 자동 갱신됩니다.</div>
+        </div>
+      ` : '';
+
+      document.getElementById('drawerBody').innerHTML = `
+        ${confBox}
+        ${pressNoticeBox}
+
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-3">
+            <div class="text-[var(--muted-foreground)]">총 계약금액</div>
+            <div class="text-base font-bold tabular-nums mt-0.5 text-[var(--foreground)]">${formatKrwShort(p.contract_amount_krw)}</div>
+          </div>
+          <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-3">
+            <div class="text-[var(--muted-foreground)]">수주잔고</div>
+            <div class="text-base font-bold tabular-nums mt-0.5 text-[var(--foreground)]">${formatKrwShort(p.backlog_krw)}</div>
+          </div>
+        </div>
+
+        <div class="rounded-lg bg-[var(--background)] border border-[var(--border)] p-3.5 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-medium text-[var(--foreground)]">공정 진행률</span>
+            <span class="font-bold tabular-nums text-[var(--foreground)]">${Number(p.progress_pct || 0).toFixed(1)}%</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-[var(--border)] overflow-hidden">
+            <div class="h-full rounded-full" style="width:${Math.max(0, Math.min(100, Number(p.progress_pct) || 0))}%; background-color: var(${colorVar})"></div>
+          </div>
+          <div class="flex items-center justify-between text-[var(--muted-foreground)] tabular-nums">
+            <span>기성 추정액: ${formatKrwShort(executed)}</span>
+            <span>잔여기간: ${remDays >= 0 ? `약 ${Math.round(remDays / 30)}개월` : '준공 완료'}</span>
+          </div>
+        </div>
+
+        <dl class="divide-y divide-[var(--border)] rounded-lg border border-[var(--border)] bg-[var(--background)]">
+          <div class="px-3.5 py-2.5 flex justify-between gap-3">
+            <dt class="text-[var(--muted-foreground)] shrink-0">발주처</dt>
+            <dd class="font-medium text-right text-[var(--foreground)]">${escapeHtml(p.client)}</dd>
+          </div>
+          <div class="px-3.5 py-2.5 flex justify-between gap-3">
+            <dt class="text-[var(--muted-foreground)] shrink-0">사업기간</dt>
+            <dd class="font-medium text-right tabular-nums text-[var(--foreground)]">${escapeHtml(p.start_date)} ~ ${escapeHtml(p.end_date)}</dd>
+          </div>
+          <div class="px-3.5 py-2.5 flex justify-between gap-3">
+            <dt class="text-[var(--muted-foreground)] shrink-0">수집 출처</dt>
+            <dd class="font-medium text-right text-[var(--foreground)]">${escapeHtml(p.source_type)}</dd>
+          </div>
+          <div class="px-3.5 py-2.5 flex justify-between gap-3">
+            <dt class="text-[var(--muted-foreground)] shrink-0">데이터 기준일</dt>
+            <dd class="font-medium text-right tabular-nums text-[var(--foreground)]">${escapeHtml(p.as_of_date)}</dd>
+          </div>
+        </dl>
+
+        ${p.summary ? `
+          <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-1">
+            <div class="font-medium text-[var(--foreground)]">프로젝트 요약</div>
+            <p class="text-[var(--muted-foreground)] leading-relaxed">${escapeHtml(p.summary)}</p>
+          </div>
+        ` : ''}
+
+        ${(() => {
+          if (!p.project_group) return '';
+          const peers = allProjects.filter(item => item.project_group === p.project_group && item.id !== p.id);
+          if (peers.length === 0) return '';
+          return `
+            <div class="rounded-lg border border-[var(--border)] bg-[var(--background)] p-3.5 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="font-medium text-[var(--foreground)]">동일 프로젝트 참여사 (${escapeHtml(p.project_group)})</span>
+                <span class="text-xs text-[var(--muted-foreground)]">총 ${peers.length + 1}개사</span>
+              </div>
+              <div class="space-y-1.5">
+                ${peers.map(peer => `
+                  <button type="button" data-peer-id="${escapeHtml(peer.id)}"
+                    class="w-full text-left px-2.5 py-2 rounded-md border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] transition-colors flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="font-semibold text-[var(--foreground)]">${escapeHtml(peer.company)} <span class="font-normal text-[var(--muted-foreground)]">(${peer.is_listed ? '상장' : '비상장'})</span></div>
+                      <div class="text-xs text-[var(--muted-foreground)] truncate">${escapeHtml(peer.project_name)}</div>
+                    </div>
+                    <span class="tabular-nums font-medium text-[var(--foreground)] shrink-0">${formatKrwShort(peer.contract_amount_krw)}</span>
+                  </button>
+                `).join('')}
+              </div>
+            </div>
+          `;
+        })()}
+      `;
+
+      document.querySelectorAll('#drawerBody button[data-peer-id]').forEach(btn => {
+        btn.addEventListener('click', () => openDrawer(btn.dataset.peerId));
+      });
+
+      const link = document.getElementById('drawerSourceLink');
+      link.href = p.source_url || 'https://dart.fss.or.kr';
+
+      document.getElementById('detailDrawerOverlay').classList.remove('hidden');
+      document.getElementById('detailDrawer').classList.remove('translate-x-full');
+    }
+
+    function closeDrawer() {
+      document.getElementById('detailDrawerOverlay').classList.add('hidden');
+      document.getElementById('detailDrawer').classList.add('translate-x-full');
+      state.selectedProjectId = null;
+    }
+
+    // CSV Export
+    function exportCsv() {
+      const rows = getFilteredProjects();
+      const headers = [
+        'id', 'company', 'is_listed', 'project_name', 'client', 'country',
+        'is_overseas', 'sector', 'contract_amount_krw', 'backlog_krw',
+        'start_date', 'end_date', 'progress_pct', 'status', 'is_confidential',
+        'source_type', 'source_url', 'as_of_date'
+      ];
+      const escapeCsv = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const csv = [
+        headers.join(','),
+        ...rows.map(r => headers.map(h => escapeCsv(r[h])).join(','))
+      ].join('\n');
+
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `korea_plant_projects_${new Date().toISOString().slice(0, 10)}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // JSON Export (template/current)
+    function exportJson() {
+      const blob = new Blob([JSON.stringify(allProjects, null, 2)], { type: 'application/json;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = 'projects.json';
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    // Main Render
+    function renderAll() {
+      const filtered = getFilteredProjects();
+      updateMobileFilterBadge();
+      renderCompanyChips();
+      renderKPIs(filtered);
+      renderStackedBarChart(filtered);
+      renderGantt(filtered);
+      renderTable(filtered);
+    }
+
+    // Event Listeners
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      state.search = e.target.value;
+      renderAll();
+    });
+    document.getElementById('listingFilter').addEventListener('change', (e) => {
+      state.listing = e.target.value;
+      renderAll();
+    });
+    document.getElementById('regionFilter').addEventListener('change', (e) => {
+      state.region = e.target.value;
+      renderAll();
+    });
+    document.getElementById('sectorFilter').addEventListener('change', (e) => {
+      state.sector = e.target.value;
+      renderAll();
+    });
+    document.getElementById('statusFilter').addEventListener('change', (e) => {
+      state.status = e.target.value;
+      renderAll();
+    });
+    document.getElementById('ganttSortSelect').addEventListener('change', (e) => {
+      state.ganttSort = e.target.value;
+      renderGantt(getFilteredProjects());
+    });
+
+    document.getElementById('toggleFiltersBtn').addEventListener('click', () => {
+      document.getElementById('filterControls').classList.toggle('hidden');
+    });
+
+    document.getElementById('resetFiltersBtn').addEventListener('click', () => {
+      state.search = '';
+      state.listing = 'all';
+      state.region = 'all';
+      state.sector = 'all';
+      state.status = 'all';
+      state.selectedCompanies.clear();
+      document.getElementById('searchInput').value = '';
+      document.getElementById('listingFilter').value = 'all';
+      document.getElementById('regionFilter').value = 'all';
+      document.getElementById('sectorFilter').value = 'all';
+      document.getElementById('statusFilter').value = 'all';
+      renderAll();
+    });
+
+    document.getElementById('metricBacklogBtn').addEventListener('click', () => {
+      state.barMetric = 'backlog_krw';
+      document.getElementById('metricBacklogBtn').className = 'px-2.5 py-1 rounded-md font-medium transition-colors chip-active';
+      document.getElementById('metricContractBtn').className = 'px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)]';
+      renderStackedBarChart(getFilteredProjects());
+    });
+    document.getElementById('metricContractBtn').addEventListener('click', () => {
+      state.barMetric = 'contract_amount_krw';
+      document.getElementById('metricContractBtn').className = 'px-2.5 py-1 rounded-md font-medium transition-colors chip-active';
+      document.getElementById('metricBacklogBtn').className = 'px-2.5 py-1 rounded-md font-medium transition-colors text-[var(--muted-foreground)]';
+      renderStackedBarChart(getFilteredProjects());
+    });
+
+    document.querySelectorAll('th[data-sort]').forEach(th => {
+      th.addEventListener('click', () => {
+        const key = th.dataset.sort;
+        if (state.tableSortKey === key) {
+          state.tableSortDir = state.tableSortDir === 'asc' ? 'desc' : 'asc';
+        } else {
+          state.tableSortKey = key;
+          state.tableSortDir = (key === 'company' || key === 'project_name' || key === 'sector' || key === 'end_date') ? 'asc' : 'desc';
+        }
+        renderTable(getFilteredProjects());
+      });
+    });
+
+    document.getElementById('closeDrawerBtn').addEventListener('click', closeDrawer);
+    document.getElementById('detailDrawerOverlay').addEventListener('click', closeDrawer);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeDrawer();
+    });
+
+    document.getElementById('copyProjectJsonBtn').addEventListener('click', async () => {
+      const p = allProjects.find(item => item.id === state.selectedProjectId);
+      if (!p) return;
+      try {
+        await navigator.clipboard.writeText(JSON.stringify(p, null, 2));
+        const btn = document.getElementById('copyProjectJsonBtn');
+        const prev = btn.textContent;
+        btn.textContent = '복사 완료!';
+        setTimeout(() => { btn.textContent = prev; }, 1400);
+      } catch {
+        // Fallback ignored if clipboard unavailable
+      }
+    });
+
+    document.getElementById('exportCsvBtn').addEventListener('click', exportCsv);
+    document.getElementById('exportJsonBtn').addEventListener('click', exportJson);
+
+    // JSON File Import
+    document.getElementById('jsonFileInput').addEventListener('change', (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const parsed = JSON.parse(String(reader.result));
+          const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.projects) ? parsed.projects : null);
+          if (!list || list.length === 0) {
+            throw new Error('프로젝트 배열이 비어 있거나 올바른 형식이 아닙니다.');
+          }
+          allProjects = list;
+          isCustomDataset = true;
+          state.selectedCompanies.clear();
+          document.getElementById('datasetBadge').textContent = `사용자 JSON · ${list.length}건`;
+          const banner = document.getElementById('statusBanner');
+          document.getElementById('statusBannerText').textContent = `"${file.name}"에서 ${list.length}건의 프로젝트 데이터를 불러왔습니다.`;
+          banner.classList.remove('hidden');
+          renderAll();
+        } catch (err) {
+          const banner = document.getElementById('statusBanner');
+          document.getElementById('statusBannerText').textContent = `JSON 파싱 오류: ${err.message}`;
+          banner.classList.remove('hidden');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    });
+
+    document.getElementById('resetSampleBtn').addEventListener('click', () => {
+      allProjects = structuredClone(SAMPLE_PROJECTS);
+      isCustomDataset = false;
+      state.selectedCompanies.clear();
+      document.getElementById('datasetBadge').textContent = '주요 대형 플랜트 33건 · 10개사';
+      document.getElementById('statusBanner').classList.add('hidden');
+      renderAll();
+    });
+
+    // Auto-load ./data/projects.json generated by GitHub Actions / collector.py
+    async function loadLatestData(showFeedback = false) {
+      try {
+        const res = await fetch('./data/projects.json', { cache: 'no-store' });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const parsed = await res.json();
+        const list = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.projects) ? parsed.projects : null);
+        if (!list || list.length === 0) throw new Error('빈 데이터');
+        allProjects = list;
+        isCustomDataset = false;
+        document.getElementById('datasetBadge').textContent = `자동 연동 · ${list.length}건`;
+        if (parsed && parsed.updated_at) {
+          document.getElementById('asOfLabel').textContent = `자동 갱신 ${parsed.updated_at}`;
+        }
+        if (showFeedback) {
+          const banner = document.getElementById('statusBanner');
+          document.getElementById('statusBannerText').textContent = `최신 자동 수집 데이터(${list.length}건)를 불러왔습니다.`;
+          banner.classList.remove('hidden');
+        }
+        renderAll();
+      } catch {
+        // Standalone file:// preview or before first collection run: keep built-in dataset
+        if (showFeedback) {
+          const banner = document.getElementById('statusBanner');
+          document.getElementById('statusBannerText').textContent = '원격 data/projects.json을 찾지 못해 내장 데이터(33건)를 표시합니다.';
+          banner.classList.remove('hidden');
+        }
+      }
+    }
+
+    document.getElementById('reloadDataBtn').addEventListener('click', () => loadLatestData(true));
+
+    // Init
+    renderLegend();
+    renderAll();
+    loadLatestData(false);
+  </script>
+</body>
+</html>
