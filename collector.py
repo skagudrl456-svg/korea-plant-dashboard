@@ -42,26 +42,32 @@ except ImportError:
 DART_BASE = "https://opendart.fss.or.kr/api"
 CACHE_DIR = Path(__file__).resolve().parent / ".cache"
 
-# 대상 10개사 (DART 등록 법인명 별칭 포함)
+# 대상 10개사 (상장사는 정확한 KRX 종목코드로 구/소멸법인 중복 매칭 방지)
 TARGET_COMPANIES: list[dict[str, Any]] = [
-    {"name": "삼성E&A", "is_listed": True, "aliases": ["삼성E&A", "삼성이앤에이", "삼성엔지니어링"]},
-    {"name": "현대건설", "is_listed": True, "aliases": ["현대건설"]},
-    {"name": "삼성물산", "is_listed": True, "aliases": ["삼성물산"]},
-    {"name": "GS건설", "is_listed": True, "aliases": ["GS건설", "지에스건설"]},
-    {"name": "대우건설", "is_listed": True, "aliases": ["대우건설"]},
-    {"name": "DL이앤씨", "is_listed": True, "aliases": ["DL이앤씨", "디엘이앤씨"]},
-    {"name": "현대엔지니어링", "is_listed": False, "aliases": ["현대엔지니어링"]},
-    {"name": "SK에코플랜트", "is_listed": False, "aliases": ["SK에코플랜트", "에스케이에코플랜트"]},
-    {"name": "포스코이앤씨", "is_listed": False, "aliases": ["포스코이앤씨", "포스코건설"]},
-    {"name": "롯데건설", "is_listed": False, "aliases": ["롯데건설"]},
+    {"name": "삼성E&A", "is_listed": True, "stock_code": "028050", "aliases": ["삼성E&A", "삼성이앤에이", "삼성엔지니어링"]},
+    {"name": "현대건설", "is_listed": True, "stock_code": "000720", "aliases": ["현대건설"]},
+    {"name": "삼성물산", "is_listed": True, "stock_code": "028260", "aliases": ["삼성물산"]},
+    {"name": "GS건설", "is_listed": True, "stock_code": "006360", "aliases": ["GS건설", "지에스건설"]},
+    {"name": "대우건설", "is_listed": True, "stock_code": "047040", "aliases": ["대우건설"]},
+    {"name": "DL이앤씨", "is_listed": True, "stock_code": "375500", "aliases": ["DL이앤씨", "디엘이앤씨"]},
+    {"name": "현대엔지니어링", "is_listed": False, "stock_code": "", "aliases": ["현대엔지니어링"]},
+    {"name": "SK에코플랜트", "is_listed": False, "stock_code": "", "aliases": ["SK에코플랜트", "에스케이에코플랜트"]},
+    {"name": "포스코이앤씨", "is_listed": False, "stock_code": "", "aliases": ["포스코이앤씨", "포스코건설"]},
+    {"name": "롯데건설", "is_listed": False, "stock_code": "", "aliases": ["롯데건설"]},
 ]
 
 PLANT_KEYWORDS = [
-    "플랜트", "EPC", "정유", "석유화학", "NCC", "스팀크래커", "크래커", "샤힌",
-    "가스", "LNG", "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광",
-    "화공", "비료", "암모니아", "메탄올", "수소", "연료전지", "SOFC",
-    "수처리", "담수화", "소각", "자원회수", "환경",
-    "반도체", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터",
+    "플랜트", "EPC", "정유", "석유화학", "NCC", "스팀크래커", "크래커", "샤힌", "SHAHEEN",
+    "가스", "LNG", "발전", "복합화력", "열병합", "원전", "원자력", "SMR", "태양광", "풍력",
+    "화공", "비료", "암모니아", "메탄올", "수소", "연료전지", "SOFC", "CCUS", "에너지",
+    "수처리", "담수화", "소각", "자원회수", "폐수", "초순수", "하수", "정수", "환경",
+    "반도체", "배터리", "이차전지", "양극재", "리튬", "제철", "데이터센터", "클린룸",
+    "터미널", "저장탱크", "변전", "송전", "터빈", "보일러", "산업설비", "생산시설",
+    "파드힐리", "FADHILI", "자푸라", "JAFURAH", "아미랄", "AMIRAL", "바라카", "BARAKAH",
+    "REFINERY", "PETROCHEMICAL", "CHEMICAL", "GAS", "POWER", "SOLAR", "NUCLEAR",
+    "WATER", "DESALINATION", "AMMONIA", "METHANOL", "HYDROGEN", "FERTILIZER",
+    "POLYMER", "CRACKER", "ETHYLENE", "UTILITY", "FAB", "SEMICONDUCTOR", "BATTERY",
+    "STEEL", "TERMINAL", "CCPP", "COMBINED", "TRAIN", "PLANT", "PDH", "HDPE", "LINE",
 ]
 
 SECTOR_RULES: list[tuple[str, list[str]]] = [
@@ -187,6 +193,9 @@ def get_corp_codes(api_key: str, use_cache: bool = True) -> dict[str, dict[str, 
         xml_bytes = _download_corp_code_xml(api_key, cache_path)
 
     root = ET.fromstring(xml_bytes)
+    stock_to_target: dict[str, dict[str, Any]] = {
+        comp["stock_code"]: comp for comp in TARGET_COMPANIES if comp.get("stock_code")
+    }
     alias_to_target: dict[str, dict[str, Any]] = {}
     for comp in TARGET_COMPANIES:
         for alias in comp["aliases"]:
@@ -197,17 +206,34 @@ def get_corp_codes(api_key: str, use_cache: bool = True) -> dict[str, dict[str, 
         corp_name = (item.findtext("corp_name") or "").strip()
         corp_code = (item.findtext("corp_code") or "").strip()
         stock_code = (item.findtext("stock_code") or "").strip()
+        modify_date = (item.findtext("modify_date") or "").strip()
+
+        # 1) 상장사는 종목코드(stock_code) 일치 최우선 (구 삼성물산 등 소멸법인 완벽 차단)
+        if stock_code and stock_code in stock_to_target:
+            target = stock_to_target[stock_code]
+            matched[target["name"]] = {
+                **target,
+                "corp_code": corp_code,
+                "dart_name": corp_name,
+                "stock_code": stock_code,
+                "modify_date": modify_date,
+            }
+            continue
+
+        # 2) 비상장사는 법인명 매칭 + 최신 modify_date 우선 (중복 구법인 배제)
         key = corp_name.replace(" ", "").upper()
         if key in alias_to_target:
             target = alias_to_target[key]
-            # 동일 이름 비상장/상장 중복 시 상장(stock_code 존재) 우선
+            if target.get("stock_code"):
+                continue  # 상장사는 stock_code로만 매칭
             prev = matched.get(target["name"])
-            if prev is None or (target["is_listed"] and stock_code and not prev.get("stock_code")):
+            if prev is None or modify_date >= prev.get("modify_date", ""):
                 matched[target["name"]] = {
                     **target,
                     "corp_code": corp_code,
                     "dart_name": corp_name,
                     "stock_code": stock_code,
+                    "modify_date": modify_date,
                 }
     return matched
 
@@ -457,6 +483,21 @@ def expand_html_table(table: Any) -> list[list[str]]:
     return [r + [""] * (max_cols - len(r)) for r in grid]
 
 
+def get_table_preceding_context(table: Any) -> str:
+    """테이블 바로 위 문맥(소제목·부문명·금액 단위 등) 추출"""
+    parts: list[str] = []
+    sib = table.previous_sibling
+    steps = 0
+    while sib is not None and steps < 10:
+        txt = sib.get_text(" ", strip=True) if hasattr(sib, "get_text") else str(sib).strip()
+        if txt:
+            parts.append(txt[:250])
+            steps += 1
+        sib = sib.previous_sibling
+    parts.reverse()
+    return " ".join(parts)
+
+
 def parse_periodic_backlog_tables(
     company_info: dict[str, Any],
     doc_text: str,
@@ -466,18 +507,22 @@ def parse_periodic_backlog_tables(
     """
     AI API 없이 순수 Python(BeautifulSoup)으로 DART 정기보고서 '수주상황' 표 파싱.
     - 10개사별 상이한 컬럼명·rowspan/colspan·금액 단위(백만원/억원/천원) 자동 처리
-    - 플랜트/EPC 키워드 필터링 및 주택/토목/합계 행 제외
+    - 테이블 상단 소제목(플랜트/화공/에너지 등) 문맥 상속 + 주택/토목/합계 행 제외
     """
     soup = BeautifulSoup(doc_text, "lxml")
     extracted: list[PlantProject] = []
+    candidate_headers_log: list[str] = []
 
     for table in soup.find_all("table"):
         preview = table.get_text(" ", strip=True)
-        if "수주잔고" not in preview:
-            continue
-        if not any(k in preview for k in ["품목", "공사명", "프로젝트", "계약", "수주총액", "현장"]):
+        norm_preview = preview.replace(" ", "")
+        # 수주상황 / 수주잔고 / 계약잔액 표 후보 판별 (폭넓게)
+        has_backlog_kw = any(k in norm_preview for k in ["수주잔고", "수주잔액", "계약잔액", "잔여금액", "기납품액", "수주총액", "기성액"])
+        has_project_kw = any(k in norm_preview for k in ["품목", "공사명", "프로젝트", "계약", "현장", "사업명", "주요공사", "발주처", "구분"])
+        if not (has_backlog_kw and has_project_kw):
             continue
 
+        preceding_ctx = get_table_preceding_context(table)
         unit_mult = detect_table_unit_multiplier(table)
         grid = expand_html_table(table)
         if len(grid) < 2:
@@ -486,8 +531,8 @@ def parse_periodic_backlog_tables(
         # 상단 1~3행을 헤더로 판별해 열 이름 합치기
         header_end = 1
         for i in range(min(3, len(grid))):
-            row_joined = " ".join(grid[i])
-            if any(k in row_joined for k in ["수주잔고", "수주총액", "계약금액", "품목", "공사명", "납기", "금액", "수량"]):
+            row_joined = " ".join(grid[i]).replace(" ", "")
+            if any(k in row_joined for k in ["수주잔고", "수주잔액", "계약잔액", "수주총액", "계약금액", "도급액", "품목", "공사명", "납기", "금액", "수량", "발주처"]):
                 header_end = i + 1
 
         col_count = len(grid[0])
@@ -495,6 +540,7 @@ def parse_periodic_backlog_tables(
             " ".join(dict.fromkeys(grid[r][c] for r in range(header_end) if grid[r][c])).strip()
             for c in range(col_count)
         ]
+        candidate_headers_log.append(" | ".join(headers[:8]))
 
         def find_col(include: list[str], exclude: list[str] | None = None) -> int | None:
             ex = exclude or []
@@ -504,11 +550,13 @@ def parse_periodic_backlog_tables(
                     return idx
             return None
 
-        col_cat = find_col(["구분", "부문", "사업부", "공종", "지역"])
-        col_name = find_col(["공사명", "프로젝트", "사업명", "현장명", "계약명", "품목", "주요"], exclude=["수량", "금액"])
-        col_client = find_col(["발주처", "거래처", "고객", "계약상대"])
-        col_contract = find_col(["수주총액", "계약금액", "도급액", "수주액", "계약액"], exclude=["수량", "잔고"])
-        col_backlog = find_col(["수주잔고", "잔고"], exclude=["수량"])
+        col_cat = find_col(["구분", "부문", "사업부", "공종", "지역", "분류"])
+        col_name = find_col(["공사명", "도급공사", "프로젝트", "사업명", "현장명", "사업장", "계약명", "품목", "주요공사", "내용"], exclude=["수량", "금액", "잔고", "잔액"])
+        if col_name is None:
+            col_name = col_cat
+        col_client = find_col(["발주처", "거래처", "고객", "계약상대", "수요처"])
+        col_contract = find_col(["수주총액", "총계약", "계약금액", "도급금액", "도급액", "수주금액", "수주액", "계약액", "당초계약", "변경계약"], exclude=["수량", "잔고", "잔액", "기납품", "기성"])
+        col_backlog = find_col(["수주잔고", "수주잔액", "계약잔액", "잔여금액", "잔고금액", "잔고", "잔액"], exclude=["수량"])
         col_start = find_col(["수주일", "착공", "계약일", "시작"])
         col_end = find_col(["납기", "준공", "종료", "완료"])
         col_period = find_col(["계약기간", "공사기간", "사업기간", "기간"])
@@ -517,29 +565,34 @@ def parse_periodic_backlog_tables(
         if col_name is None or (col_contract is None and col_backlog is None):
             continue
 
+        table_is_plant_section = any(k in preceding_ctx for k in ["플랜트", "화공", "에너지", "발전", "환경", "EPC", "산업설비"])
+
         for row in grid[header_end:]:
             raw_name = row[col_name].strip() if col_name < len(row) else ""
-            raw_cat = row[col_cat].strip() if (col_cat is not None and col_cat < len(row)) else ""
+            raw_cat = row[col_cat].strip() if (col_cat is not None and col_cat < len(row) and col_cat != col_name) else ""
             norm_name = raw_name.replace(" ", "").lower()
 
             if not raw_name or len(raw_name) < 2:
                 continue
             if norm_name in SUMMARY_ROW_WORDS or raw_cat.replace(" ", "").lower() in SUMMARY_ROW_WORDS:
                 continue
-            if any(raw_name.startswith(w) for w in ["합계", "소계", "총계", "기타(", "기타 "]):
+            if any(raw_name.startswith(w) for w in ["합계", "소계", "총계", "기타(", "기타 ", "계("]):
+                continue
+            # 단순 부문명 합계 행(예: '플랜트부문', '해외플랜트') 제외: 프로젝트명이 부문명 자체인 경우
+            if norm_name in {"플랜트", "플랜트부문", "플랜트사업", "해외플랜트", "국내플랜트", "화공", "에너지", "환경", "건축", "토목", "주택"}:
                 continue
 
             combined_text = f"{raw_cat} {raw_name}".strip()
             if is_excluded_non_plant(combined_text):
                 continue
-            if not is_plant_related(combined_text):
+            if not (is_plant_related(combined_text) or table_is_plant_section):
                 continue
 
             contract_krw = parse_krw_amount(row[col_contract], unit_mult) if col_contract is not None else 0
             backlog_krw = parse_krw_amount(row[col_backlog], unit_mult) if col_backlog is not None else 0
             if contract_krw <= 0 and backlog_krw > 0:
                 contract_krw = backlog_krw
-            # 최소 10억원 이상 주요 플랜트만 반영 (소규모 유지보수/오파싱 제외)
+            # 최소 10억원 이상 주요 플랜트만 반영
             if max(contract_krw, backlog_krw) < 1_000_000_000:
                 continue
             # 비정상 과대치(100조원 초과) 방어
@@ -574,7 +627,7 @@ def parse_periodic_backlog_tables(
                 client = "발주처 유보 (NDA)"
 
             country, is_overseas = detect_country(combined_text)
-            if not is_overseas and "해외" in raw_cat:
+            if not is_overseas and ("해외" in raw_cat or "해외" in preceding_ctx[-120:]):
                 country, is_overseas = "해외(정기보고서)", True
 
             extracted.append(
@@ -603,6 +656,8 @@ def parse_periodic_backlog_tables(
                 )
             )
 
+    if not extracted and candidate_headers_log:
+        print(f"        [DIAG] 후보 테이블 헤더 샘플: {candidate_headers_log[0][:140]}")
     return extracted
 
 
