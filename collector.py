@@ -841,34 +841,203 @@ def load_seed_projects(seed_path: Path) -> list[PlantProject]:
         return []
 
 
+def extract_backlog_tables_compact(doc_text: str) -> str:
+    """정기보고서에서 수주상황 관련 표만 컴팩트한 파이프 텍스트로 변환 (토큰 절약)"""
+    soup = BeautifulSoup(doc_text, "lxml")
+    chunks: list[str] = []
+    for table in soup.find_all("table"):
+        preview = table.get_text(" ", strip=True).replace(" ", "")
+        has_backlog = any(k in preview for k in ["수주잔고", "수주잔액", "계약잔액", "잔여금액", "기납품액", "수주총액", "기성액"])
+        has_proj = any(k in preview for k in ["품목", "공사명", "프로젝트", "계약", "현장", "사업명", "주요공사", "발주처", "구분"])
+        if not (has_backlog and has_proj):
+            continue
+        ctx = get_table_preceding_context(table)[-200:]
+        unit = detect_table_unit_multiplier(table)
+        unit_label = {100_000_000: "억원", 1_000_000: "백만원", 1_000: "천원", 1: "원"}.get(unit, "원")
+        grid = expand_html_table(table)
+        if len(grid) < 2:
+            continue
+        lines = [f"### 표 문맥: {ctx} (추정 단위: {unit_label})"]
+        for row in grid[:180]:
+            lines.append(" | ".join(c[:60] for c in row[:12]))
+        chunks.append("\n".join(lines))
+    return "\n\n".join(chunks)[:55000]
+
+
+def parse_periodic_with_gemini(
+    api_key: str,
+    company_info: dict[str, Any],
+    doc_text: str,
+    rcept_no: str,
+    as_of_date: str,
+) -> list[PlantProject]:
+    """
+    Gemini Helium(Interactions API)으로 DART 정기보고서 '수주상황' 표에서
+    순수 플랜트/EPC 프로젝트만 정확하게 정형화 추출 (주택/건축/토목/중복 완벽 제거).
+    """
+    compact_tables = extract_backlog_tables_compact(doc_text)
+    if not compact_tables.strip():
+        return []
+
+    from google import genai
+    from pydantic import BaseModel, Field
+
+    class ExtractedItem(BaseModel):
+        project_name: str = Field(description="정제된 프로젝트/공사명 (중복 없이 고유 명칭)")
+        client: str = Field(description="발주처명 (비공개/유보면 '발주처 유보 (NDA)', 표에 없으면 'DART 정기보고서 참조')")
+        country: str = Field(description="국가명 (국내면 '대한민국')")
+        is_overseas: bool = Field(description="해외 프로젝트 여부")
+        sector: str = Field(description="5개 중 하나: '화공/정유' | '가스/LNG' | '발전/에너지' | '환경/수처리' | '산업/반도체·배터리'")
+        contract_amount_krw: int = Field(description="계약금액(원 단위 정수 — 표의 백만원/억원/천원 단위를 반드시 원으로 환산)")
+        backlog_krw: int = Field(description="수주잔고(원 단위 정수)")
+        start_date: str = Field(description="착공/수주일 YYYY-MM-DD (월만 있으면 -01)")
+        end_date: str = Field(description="준공예정일/납기 YYYY-MM-DD (월만 있으면 -28)")
+        progress_pct: float = Field(description="진행률 0~100 (표에 없으면 (1 - 수주잔고/계약금액)*100 계산)")
+        is_confidential: bool = Field(description="발주처·금액 NDA 유보 여부")
+        project_group: str = Field(description="공동 컨소시엄 대표명 (울산 샤힌이면 '울산 샤힌 프로젝트', 파드힐리면 '사우디 파드힐리 가스 증설', 자푸라면 '사우디 자푸라 가스처리 2단계', 해당 없으면 '')")
+        summary: str = Field(description="프로젝트 핵심 공종·역할 한 줄 요약")
+
+    class ExtractedList(BaseModel):
+        projects: list[ExtractedItem]
+
+    prompt = f"""당신은 국내 대형 건설사 EPC 플랜트 전문 애널리스트입니다.
+아래는 **{company_info['name']}**의 Open DART 정기보고서({as_of_date})에서 추출한 `수주상황` 표입니다.
+
+[엄격한 필터링 규칙]
+1. **포함 대상 (플랜트/EPC만)**:
+   - 화공/정유(석유화학, 스팀크래커, 샤힌, 비료, 암모니아, 메탄올, SAF)
+   - 가스/LNG(가스처리, 파드힐리, 자푸라, LNG 액화/터미널, 황회수)
+   - 발전/에너지(복합화력, 열병합, 원전, 태양광, 풍력, 연료전지, 바이오매스)
+   - 환경/수처리(해수담수화, 하수·폐수처리, 초순수, 소각로, 자원회수)
+   - 산업/첨단플랜트(반도체 Fab/클린룸, 이차전지/배터리, 바이오/제약 공장·캠퍼스, 제철소, 데이터센터)
+2. **절대 제외 대상**:
+   - 아파트·주택·재건축·재개발·주상복합·오피스텔(자이, 힐스테이트, 디에이치, 푸르지오, 래미안, 롯데캐슬, 더샵 등)
+   - 일반 건축·업무시설·상업개발·역세권 개발·공원·호텔·병원·학교·GBC·물류센터
+   - 토목·도로·철도·복선전철·지하철·교량·터널·항만·공항·하수관로·버스터미널
+   - 합계/소계/기타 행, 발주처·매출처 사명만 적힌 비수주 표 행
+3. **정제 규칙**:
+   - 동일 프로젝트가 표에 중복 기재된 경우 가장 상세한 1건으로 병합하세요.
+   - 표의 금액 단위(백만원/억원/천원)를 반드시 확인해 **원(KRW) 단위 정수**로 정확히 환산하세요. (예: 백만원 단위에서 1,500,000 -> 1500000000000)
+   - 계약금액이 100억원(10,000,000,000원) 미만인 소규모 유지보수/운영 건은 제외하고 주요 플랜트만 추출하세요.
+
+[DART 정기보고서 수주상황 표]
+{compact_tables}
+"""
+
+    client = genai.Client(api_key=api_key)
+    interaction = client.interactions.create(
+        model="gemini-helium",
+        input=prompt,
+        response_format={
+            "type": "text",
+            "mime_type": "application/json",
+            "schema": ExtractedList.model_json_schema(),
+        },
+        store=False,
+    )
+    raw_json = json.loads(interaction.output_text or '{"projects": []}')
+    items = raw_json.get("projects", []) if isinstance(raw_json, dict) else []
+
+    valid_sectors = {"화공/정유", "가스/LNG", "발전/에너지", "환경/수처리", "산업/반도체·배터리"}
+    out: list[PlantProject] = []
+    for item in items:
+        name = str(item.get("project_name", "")).strip()
+        if not name or is_entity_only_name(name) or is_excluded_non_plant(name):
+            continue
+        contract_krw = int(item.get("contract_amount_krw") or 0)
+        backlog_krw = int(item.get("backlog_krw") or 0)
+        if max(contract_krw, backlog_krw) < 1_000_000_000 or contract_krw > 100_000_000_000_000:
+            continue
+        sector = str(item.get("sector") or "")
+        if sector not in valid_sectors:
+            sector = classify_sector(name)
+        start_dt = normalize_date(str(item.get("start_date") or ""), as_of_date)
+        end_dt = normalize_date(str(item.get("end_date") or ""), (datetime.today() + timedelta(days=365 * 2)).strftime("%Y-%m-%d"))
+        prog = max(0.0, min(100.0, float(item.get("progress_pct") or 0.0)))
+        group = str(item.get("project_group") or "") or detect_project_group(name)
+
+        out.append(
+            PlantProject(
+                id=make_project_id(company_info["name"], name, rcept_no),
+                company=company_info["name"],
+                is_listed=company_info["is_listed"],
+                project_name=name[:120],
+                client=str(item.get("client") or "DART 정기보고서 참조")[:80],
+                country=str(item.get("country") or "대한민국")[:40],
+                is_overseas=bool(item.get("is_overseas", False)),
+                sector=sector,
+                contract_amount_krw=contract_krw,
+                backlog_krw=backlog_krw,
+                start_date=start_dt,
+                end_date=end_dt,
+                progress_pct=round(prog, 1),
+                status="진행중",
+                is_confidential=bool(item.get("is_confidential", False)),
+                source_type="DART_정기",
+                source_url=f"https://dart.fss.or.kr/dsaf001/main.do?rcpNo={rcept_no}",
+                as_of_date=as_of_date,
+                is_recent_30d=False,
+                project_group=group,
+                summary=str(item.get("summary") or "DART 정기보고서 수주상황 정형화 추출"),
+            )
+        )
+    return out
+
+
+def load_processed_cache(cache_path: Path) -> dict[str, Any]:
+    if not cache_path.exists():
+        return {}
+    try:
+        data = json.loads(cache_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_processed_cache(cache_path: Path, cache: dict[str, Any]) -> None:
+    cache_path.parent.mkdir(parents=True, exist_ok=True)
+    cache_path.write_text(json.dumps(cache, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="국내 10대 건설사 플랜트 프로젝트 수집기")
     parser.add_argument("--days", type=int, default=120, help="Open DART 공시 조회 기간(일, 기본 120)")
     parser.add_argument("--rss-only", action="store_true", help="DART API 없이 뉴스 RSS만 테스트 수집")
     parser.add_argument("--rss-all", action="store_true", help="비상장 4개사뿐 아니라 10개사 전체 RSS 수집")
     parser.add_argument("--no-periodic", action="store_true", help="정기보고서 수주상황 표 파싱 건너뛰기")
-    parser.add_argument("--seed", type=str, default="", help="기존 projects.json과 병합할 시드 파일 경로")
+    parser.add_argument("--seed", type=str, default="", help="GEMINI_API_KEY 미설정 시 병합할 시드 파일 경로")
+    parser.add_argument("--cache", type=str, default="data/processed_reports.json", help="정기보고서 Gemini 파싱 캐시 파일 경로")
     parser.add_argument("--out", type=str, default="data/projects.json", help="출력 JSON 경로")
     args = parser.parse_args()
 
+    dart_api_key = os.environ.get("DART_API_KEY", "").strip()
+    gemini_api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    use_gemini = bool(gemini_api_key)
+
+    cache_path = Path(args.cache)
+    processed_cache = load_processed_cache(cache_path)
+    valid_fields = set(PlantProject.__dataclass_fields__.keys())
+
     collected: list[PlantProject] = []
-    if args.seed:
+    # Gemini 모드가 아닐 때만 기존 시드 병합 (Gemini 모드에서는 10개사 정기보고서 캐시 + 수시공시 + RSS로 깨끗하게 재구성)
+    if args.seed and not use_gemini:
         seed_items = load_seed_projects(Path(args.seed))
         print(f"[0/3] 기존 시드 데이터 {len(seed_items)}건 로드 -> {args.seed}")
         collected.extend(seed_items)
-
-    dart_api_key = os.environ.get("DART_API_KEY", "").strip()
+    elif use_gemini:
+        print("[0/3] Gemini 초절약 캐시 모드 활성화 (신규 분기보고서 제출 시에만 회사별 1회 호출)")
 
     # 1) Open DART 수집
     if not args.rss_only:
         if not dart_api_key:
-            print("[INFO] DART_API_KEY 환경변수가 없어 Open DART 수집을 건너뜁니다. (--rss-only 모드처럼 동작)")
+            print("[INFO] DART_API_KEY 환경변수가 없어 Open DART 수집을 건너뜁니다.")
         else:
             print("[1/3] Open DART corpCode.xml 매핑 중...")
             corp_map = get_corp_codes(dart_api_key)
             print(f"      매핑 완료: {len(corp_map)}/10개사 -> {list(corp_map.keys())}")
 
             print(f"[2/3] 최근 {args.days}일 공시 조회 및 파싱 중...")
+            gemini_calls = 0
             for comp_name, info in corp_map.items():
                 disclosures = fetch_dart_disclosures(dart_api_key, info["corp_code"], days=args.days)
                 print(f"      - {comp_name}: 관련 공시 {len(disclosures)}건")
@@ -885,7 +1054,7 @@ def main() -> None:
                         except Exception as exc:
                             print(f"        [WARN] 수시공시 파싱 실패 ({d.get('rcept_no')}): {exc}", file=sys.stderr)
 
-                # (b) 최신 정기보고서 1건의 '수주상황' 표 순수 Python 파싱 (AI 한도 0)
+                # (b) 최신 정기보고서 1건의 '수주상황' 표 추출
                 if not args.no_periodic:
                     periodic = [
                         d for d in disclosures
@@ -893,14 +1062,51 @@ def main() -> None:
                     ]
                     if periodic:
                         latest = periodic[0]
-                        try:
-                            doc_text = download_dart_document_text(dart_api_key, latest["rcept_no"])
-                            as_of = normalize_date(latest.get("rcept_dt", ""), datetime.today().strftime("%Y-%m-%d"))
-                            extracted = parse_periodic_backlog_tables(info, doc_text, latest["rcept_no"], as_of)
-                            print(f"        [정기보고서] {latest.get('report_nm')} -> 수주상황 {len(extracted)}건 추출")
-                            collected.extend(extracted)
-                        except Exception as exc:
-                            print(f"        [WARN] 정기보고서 파싱 실패 ({latest.get('rcept_no')}): {exc}", file=sys.stderr)
+                        rcept_no = latest["rcept_no"]
+                        as_of = normalize_date(latest.get("rcept_dt", ""), datetime.today().strftime("%Y-%m-%d"))
+
+                        if use_gemini:
+                            cached_entry = processed_cache.get(comp_name)
+                            if cached_entry and cached_entry.get("rcept_no") == rcept_no:
+                                cached_projects = [
+                                    PlantProject(**{k: v for k, v in item.items() if k in valid_fields})
+                                    for item in cached_entry.get("projects", [])
+                                ]
+                                print(f"        [캐시 재사용 · API 0회] {latest.get('report_nm')} ({rcept_no}) -> {len(cached_projects)}건")
+                                collected.extend(cached_projects)
+                            else:
+                                try:
+                                    doc_text = download_dart_document_text(dart_api_key, rcept_no)
+                                    extracted = parse_periodic_with_gemini(gemini_api_key, info, doc_text, rcept_no, as_of)
+                                    gemini_calls += 1
+                                    print(f"        [Gemini 정제 완료] {latest.get('report_nm')} ({rcept_no}) -> {len(extracted)}건 추출")
+                                    collected.extend(extracted)
+                                    processed_cache[comp_name] = {
+                                        "rcept_no": rcept_no,
+                                        "report_nm": latest.get("report_nm", ""),
+                                        "as_of_date": as_of,
+                                        "projects": [asdict(p) for p in extracted],
+                                    }
+                                except Exception as exc:
+                                    print(f"        [WARN] Gemini 파싱 실패 ({rcept_no}), 규칙 파서 폴백: {exc}", file=sys.stderr)
+                                    try:
+                                        doc_text = download_dart_document_text(dart_api_key, rcept_no)
+                                        extracted = parse_periodic_backlog_tables(info, doc_text, rcept_no, as_of)
+                                        collected.extend(extracted)
+                                    except Exception as exc2:
+                                        print(f"        [WARN] 규칙 파서 폴백 실패: {exc2}", file=sys.stderr)
+                        else:
+                            try:
+                                doc_text = download_dart_document_text(dart_api_key, rcept_no)
+                                extracted = parse_periodic_backlog_tables(info, doc_text, rcept_no, as_of)
+                                print(f"        [정기보고서] {latest.get('report_nm')} -> 수주상황 {len(extracted)}건 추출")
+                                collected.extend(extracted)
+                            except Exception as exc:
+                                print(f"        [WARN] 정기보고서 파싱 실패 ({rcept_no}): {exc}", file=sys.stderr)
+
+            if use_gemini:
+                save_processed_cache(cache_path, processed_cache)
+                print(f"      이번 실행 Gemini 호출 횟수: {gemini_calls}회 (캐시 저장 -> {cache_path})")
 
     # 2) 뉴스 RSS 보완 수집
     rss_targets = TARGET_COMPANIES if (args.rss_only or args.rss_all) else [c for c in TARGET_COMPANIES if not c["is_listed"]]

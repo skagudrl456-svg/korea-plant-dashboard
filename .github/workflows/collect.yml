@@ -32,16 +32,18 @@ jobs:
       - name: Install dependencies
         run: pip install -r requirements.txt
 
-      - name: Run Open DART (수시공시 + 정기보고서 수주상황) + RSS collector
+      - name: Run Open DART + Cached Gemini + RSS collector
         env:
           DART_API_KEY: ${{ secrets.DART_API_KEY }}
-        run: python collector.py --days 180 --seed data/projects.json --out data/projects.json
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python collector.py --days 180 --seed data/projects.json --cache data/processed_reports.json --out data/projects.json
 
-      - name: Commit updated data/projects.json
+      - name: Commit updated data files
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add data/projects.json
+          [ -f data/processed_reports.json ] && git add data/processed_reports.json || true
           git diff --staged --quiet || git commit -m "chore: update plant projects.json ($(date -u +'%Y-%m-%d'))"
           git push
 
